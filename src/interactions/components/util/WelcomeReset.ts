@@ -1,34 +1,33 @@
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import WelcomeMessageHandler from "../../../util/handlers/WelcomeMessageHandler.js";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { checkWelcome } from "../../../util/Welcome.ts";
 
-export default class WelcomeResetComponent extends BaseComponent {
-    action = "reset";
-    command = "welcome";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, state: BaseState & { hook: string | null; }) {
+export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
+    command: "welcome",
+    action: "reset",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { hook }) {
         if (!interaction.member.permissions.has("MANAGE_GUILD")) {
-            return interaction.editParent(Util.replaceContent({ content: `H-hey! You don't have permission to use that <@!${interaction.user.id}>...` }));
+            await interaction.editParent(replaceContent({ content: `H-hey! You don't have permission to use that <@${interaction.user.id}>...` }));
+            return;
         }
         const gConfig = await GuildConfig.get(interaction.guildID);
-        if (!(await WelcomeMessageHandler.check(gConfig))) {
-            return interaction.editParent(Util.replaceContent({ content: "H-hey! The welcome message isn't enabled.." }));
+        if (!await checkWelcome(this, gConfig)) {
+            await interaction.editParent(replaceContent({ content: "H-hey! The welcome message isn't enabled.." }));
+            return;
         }
-        if (state.hook === null) {
-            await interaction.editParent(Util.replaceContent({ content: "The welcome message has been reset." }));
-        } else {
-            if (gConfig.welcome.webhook?.id !== state.hook) {
-                return interaction.editParent(Util.replaceContent({ content: "H-hey! Something about the welcome message has changed, try again." }));
-            }
-
-            await interaction.client.rest.webhooks.delete(state.hook, `Welcome Reset: ${interaction.user.tag} (${interaction. user.id})`)
-                .then(() => interaction.editParent(Util.replaceContent({ content: "The welcome message has been reset, and the webhook has been deleted." })))
-                .catch(() => interaction.editParent(Util.replaceContent({ content: "The welcome message has been reset. Deleting the webhook failed." })));
+        if (hook !== null && gConfig.welcome.webhook?.id !== hook) {
+            await interaction.editParent(replaceContent({ content: "H-hey! Something about the welcome message has changed, try again." }));
+            return;
         }
-
         await gConfig.resetWelcome();
-    }
-}
+        if (hook === null) {
+            await interaction.editParent(replaceContent({ content: "The welcome message has been reset." }));
+            return;
+        }
+        const deleted = await this.rest.webhooks.delete(hook, `Welcome Reset: ${interaction.user.tag} (${interaction.user.id})`).then(() => true, () => false);
+        await interaction.editParent(replaceContent({ content: deleted ? "The welcome message has been reset, and the webhook has been deleted." : "The welcome message has been reset. Deleting the webhook failed." }));
+    },
+});

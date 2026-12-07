@@ -1,34 +1,43 @@
-import AutoPostingEntry, { AutoPostingTypes } from "../../../db/Models/AutoPostingEntry.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util, { expandUUID } from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import AutoPostingEntry from "../../../db/Models/AutoPostingEntry.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
+import { describeEntry, enableError, getEntry } from "../../applicationCommands/util/autoposting.ts";
 
-export default class AutoPostingEnableComponent extends BaseComponent {
-    action = "enable";
-    command = "autoposting";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { entry }: BaseState & { entry: string; }) {
-        if (entry === "all") {
-            const autos = await AutoPostingEntry.getAll(interaction.guild.id, "disabled");
-            for (const auto of autos) {
-                await auto.enable();
+export default defineComponent<ValidLocation.GUILD, { entry: string }>({
+    command: "autoposting",
+    action: "enable",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { entry: id }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            return;
+        }
+        if (id === "all") {
+            let enabled = 0, skipped = 0;
+            for (const entry of await AutoPostingEntry.getAll(interaction.guildID, "disabled")) {
+                if (await enableError(this, entry) === null) {
+                    await entry.enable();
+                    enabled++;
+                } else {
+                    skipped++;
+                }
             }
-            return interaction.editParent(Util.replaceContent({
-                content: `Disabled **${autos.length}** autoposting entries.`
-            }));
+            await interaction.editParent(replaceContent({ content: `Enabled **${enabled}** autoposting entries.${skipped === 0 ? "" : `\n**${skipped}** ${skipped === 1 ? "entry" : "entries"} couldn't be enabled, enable them one at a time to see why.`}` }));
+            return;
         }
-        const uuid = expandUUID(entry);
-
-        const auto = await AutoPostingEntry.get(uuid);
-        if (!auto) {
-            return interaction.editParent(Util.replaceContent({
-                content: "Something broke.."
-            }));
+        const entry = await getEntry(interaction.guildID, id);
+        if (entry === null) {
+            await interaction.editParent(replaceContent({ content: "H-hey! That entry doesn't exist anymore.." }));
+            return;
         }
-        await auto.enable();
-        return interaction.editParent(Util.replaceContent({
-            content: `Enabled autoposting of **${Util.readableConstant(AutoPostingTypes[auto.type])}** every **${auto.time} Minutes** in <#${auto.channelID}>.`
-        }));
-    }
-}
+        const error = await enableError(this, entry);
+        if (error !== null) {
+            await interaction.editParent(replaceContent({ content: error }));
+            return;
+        }
+        await entry.enable();
+        await interaction.editParent(replaceContent({ content: `Enabled autoposting of ${describeEntry(entry)}.` }));
+    },
+});

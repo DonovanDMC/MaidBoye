@@ -1,8 +1,34 @@
 {
-  "extends": "@uwu-codes/tsconfig/esm",
   "compilerOptions": {
-    "outDir": "dist"
+    "lib": ["ESNext"],
+    "module": "ESNext",
+    "target": "ESNext",
+    "types": ["bun", "node"],
+    "moduleDetection": "force",
+    "inlineSourceMap": true,
+    "importHelpers": false,
+    "newLine": "LF",
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleResolution": "bundler",
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+    "checkJs": true,
+    "strictPropertyInitialization": true,
+    "strictBindCallApply": true,
+    "verbatimModuleSyntax": true,
+    "declaration": true,
+    "noEmit": true,
+    "allowSyntheticDefaultImports": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@kitajs/html"
   },
-  "include": ["**/*"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["eslint.config.mts", "test/**/*", "src/**/*", "scripts/**/*"],
+  "exclude": ["node_modules"]
 }

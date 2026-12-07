@@ -1,6 +1,0 @@
-{
-  "upgrade": true,
-  "reject": [
-    "@uwu-codes/tsconfig"
-  ]
-}

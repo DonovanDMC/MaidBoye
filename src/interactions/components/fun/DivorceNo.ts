@@ -1,11 +1,10 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
 
-export default class DivorceNoComponent extends BaseComponent {
-    action = "no";
-    command = "divorce";
-
-    protected override async handle(interaction: ComponentInteraction) {
-        await interaction.reply({ content: "Cancelled." });
-    }
-}
+export default defineComponent({
+    command: "divorce",
+    action: "no",
+    async handle(interaction) {
+        await interaction.editParent(replaceContent({ content: "Cancelled." }));
+    },
+});

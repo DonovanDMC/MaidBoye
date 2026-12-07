@@ -1,19 +1,14 @@
-import type { AnyAutocompleteFocus } from "../index.js";
-import type { AutocompleteInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import BaseAutocomplete from "../structure/BaseAutocomplete.js";
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import assert from "node:assert";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineAutocomplete } from "../../../util/interactions/Handlers.ts";
 
-export default class TagNameAutocomplete extends BaseAutocomplete {
-    command = "tag";
-    option = "name";
-
-    override async handleGuild(interaction: AutocompleteInteraction<ValidLocation.GUILD>, focused: AnyAutocompleteFocus) {
-        assert(typeof focused.value === "string");
+export default defineAutocomplete<ValidLocation.GUILD>({
+    command: "tag",
+    option: "name",
+    location: ValidLocation.GUILD,
+    async handle(interaction, focused) {
+        const typed = String(focused.value).toLowerCase();
         const gConfig = await GuildConfig.get(interaction.guildID);
-        if (gConfig.tagNames.length === 0) {
-            return interaction.reply([]);
-        }
-        return interaction.reply(gConfig.tagNames.map(t => ({ name: t, value: t })));
-    }
-}
+        await interaction.result(gConfig.tagNames.filter(name => name.toLowerCase().includes(typed)).slice(0, 25).map(name => ({ name, value: name })));
+    },
+});

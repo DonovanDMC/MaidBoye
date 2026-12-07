@@ -1,30 +1,14 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { GuildScheduledEvent, User } from "oceanic.js";
+import { GuildScheduledEvent } from "oceanic.js";
 
-export default new ClientEvent("guildScheduledEventUserRemove", async function guildScheduledEventUserRemoveEvent(event, user) {
-    if (!(event instanceof GuildScheduledEvent)) {
-        return;
-    }
-    const events = await LogEvent.getType(event.guildID, LogEvents.SCHEDULED_EVENT_USER_ADD);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLog } from "../util/Logging.ts";
 
-    if (!(user instanceof User)) {
-        user = (await this.getUser(user.id))!;
-    }
-    const embed = Util.makeEmbed(true)
-        .setTitle("Scheduled Event User Removed")
-        .setColor(Colors.red)
-        .setDescription([
-            `Event: **${event.name}** (${event.id})`,
-            `User: **${(user as User).tag}** (${user.id})`
-        ]);
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("guildScheduledEventUserRemove", async function guildScheduledEventUserRemoveEvent(event, user) {
+    if (!(event instanceof GuildScheduledEvent)) return;
+    await sendLog(this, event.guildID, LogEvents.SCHEDULED_EVENT_USER_REMOVE, () => ({
+        embeds: makeEmbed(true).setTitle("Scheduled Event User Removed").setColor(Colors.red).setDescription([`Event: **${event.name}** (${event.id})`, `User: <@${user.id}> (${user.id})`]).toJSON(true),
+    }));
 });

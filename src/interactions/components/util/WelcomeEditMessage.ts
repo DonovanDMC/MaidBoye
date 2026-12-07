@@ -1,38 +1,27 @@
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import { type BaseState, State } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import { type ModalActionRow, TextInputStyles } from "oceanic.js";
-import { ComponentBuilder } from "@oceanicjs/builders";
+import { ComponentTypes, TextInputStyles } from "oceanic.js";
 
-export default class WelcomeEditMessageComponent extends BaseComponent {
-    action = "edit-message";
-    command = "welcome";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import State from "../../../util/State.ts";
+import { MAX_WELCOME } from "../../../util/Welcome.ts";
+import { getPending } from "../../../util/WelcomeEditor.ts";
 
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, state: BaseState & { uuid?: string; }) {
+export default defineComponent<ValidLocation.GUILD, { uuid?: string | null }>({
+    command: "welcome",
+    action: "edit-message",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { uuid }) {
         const gConfig = await GuildConfig.get(interaction.guildID);
+        const pending = uuid ? await getPending(interaction.guildID, uuid) : null;
         await interaction.createModal({
-            components: new ComponentBuilder<ModalActionRow>()
-                .addTextInput({
-                    customID:  "joinMessage",
-                    label:     "Join Message Content",
-                    maxLength: 500,
-                    minLength: 2,
-                    required:  true,
-                    style:     TextInputStyles.PARAGRAPH,
-                    value:     gConfig.welcome.joinMessage
-                }).addTextInput({
-                    customID:  "leaveMessage",
-                    label:     "Leave Message Content",
-                    maxLength: 500,
-                    minLength: 2,
-                    required:  true,
-                    style:     TextInputStyles.PARAGRAPH,
-                    value:     gConfig.welcome.leaveMessage
-                })
-                .toJSON(),
-            customID: State.new(interaction.user.id, "welcome", "message").with("uuid", state.uuid || null).encode(),
-            title:    "Welcome Message"
+            customID: State.new(interaction.user.id, "welcome", "message").with("uuid", uuid ?? null).encode(),
+            title: "Welcome Message",
+            components: ([["joinMessage", "Join Message Content", pending?.join ?? gConfig.welcome.joinMessage], ["leaveMessage", "Leave Message Content", pending?.leave ?? gConfig.welcome.leaveMessage]] as const).map(([customID, label, value]) => ({
+                type: ComponentTypes.LABEL,
+                label,
+                component: { type: ComponentTypes.TEXT_INPUT, customID, maxLength: MAX_WELCOME, minLength: 2, required: true, style: TextInputStyles.PARAGRAPH, value },
+            })),
         });
-    }
-}
+    },
+});

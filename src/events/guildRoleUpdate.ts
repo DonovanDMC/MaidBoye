@@ -1,138 +1,28 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { getRoleManagedType, PermissionsByName } from "../util/Names.js";
-import { AuditLogActionTypes, type EmbedOptions, Permission, type PermissionName } from "oceanic.js";
+import { AuditLogActionTypes, Permissions } from "oceanic.js";
 
-export default new ClientEvent("guildRoleUpdate", async function guildRoleUpdateEvent(role, oldRole) {
-    if (oldRole === null) {
-        return;
-    }
-    const events = await LogEvent.getType(role.guildID, LogEvents.ROLE_UPDATE);
-    if (events.length === 0) {
-        return;
-    }
-    const embeds: Array<EmbedOptions> = [];
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { findAuditLogEntry } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { sendLog, UpdateLog } from "../util/Logging.ts";
+import { hex, roleManagedBy } from "../util/LogInfo.ts";
+import { PermissionsByName } from "../util/Names.ts";
 
-    if (role.color !== oldRole.color) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: ${role.mention}`,
-                "This role's color was changed."
-            ])
-            .addField("Old Color", oldRole.color === 0 ? "[NONE]" : `#${oldRole.color.toString(16).padStart(6, "0").toUpperCase()}`, false)
-            .addField("New Color", role.color === 0 ? "[NONE]" : `#${role.color.toString(16).padStart(6, "0").toUpperCase()}`, false)
-            .toJSON()
-        );
-    }
+import type { PermissionName } from "oceanic.js";
 
-    if (role.hoist !== oldRole.hoist) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: ${role.mention}`,
-                `This role was ${role.hoist ? "hoisted" : "unhoisted"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (role.mentionable !== oldRole.mentionable) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: ${role.mention}`,
-                `This role was made ${role.mentionable ? "mentionable" : "unmentionable"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (role.name !== oldRole.name) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: ${role.mention}`,
-                "This role's name was changed."
-            ])
-            .addField("Old Name", oldRole.name, false)
-            .addField("New Name", role.name, false)
-            .toJSON()
-        );
-    }
-
-    if (role.permissions.allow.toString() !== oldRole.permissions.allow) {
-        const oldPermissions = Object.entries(new Permission(oldRole.permissions.allow).json).filter(([,b]) => b === true).map(([a]) => a) as Array<PermissionName>;
-        const newPermissions = Object.entries(role.permissions.json).filter(([,b]) => b === true).map(([a]) => a) as Array<PermissionName>;
-        const addedPermissions = [] as Array<PermissionName>;
-        const removedPermissions = [] as Array<PermissionName>;
-        for (const p of oldPermissions) {
-            if (!newPermissions.includes(p)) {
-                removedPermissions.push(p);
-            }
+export default defineEvent("guildRoleUpdate", async function guildRoleUpdateEvent(role, oldRole) {
+    if (oldRole === null) return;
+    await sendLog(this, role.guildID, LogEvents.ROLE_UPDATE, async () => {
+        const log = new UpdateLog("Role Updated", "role", `Role: <@&${role.id}>`);
+        log.change("color", hex(oldRole.colors.primaryColor), hex(role.colors.primaryColor));
+        if (role.hoist !== oldRole.hoist) log.add(`This role was ${role.hoist ? "hoisted" : "unhoisted"}.`);
+        if (role.mentionable !== oldRole.mentionable) log.add(`This role was made ${role.mentionable ? "mentionable" : "unmentionable"}.`);
+        log.change("name", oldRole.name, role.name);
+        const before = BigInt(oldRole.permissions.allow), after = role.permissions.allow;
+        const names = (value: bigint, other: bigint): Array<string> => (Object.entries(Permissions) as Array<[PermissionName, bigint]>).filter(([, bit]) => (value & bit) === bit && (other & bit) !== bit).map(([name]) => PermissionsByName[name]);
+        log.diff("This role's permissions were changed.", names(after, before), names(before, after));
+        if (role.managed !== oldRole.managed || JSON.stringify(role.tags) !== JSON.stringify(oldRole.tags)) {
+            log.change("managed status", oldRole.managed ? await roleManagedBy(this, role, oldRole.tags) : "None", role.managed ? await roleManagedBy(this, role) : "None");
         }
-        for (const p of newPermissions) {
-            if (!oldPermissions.includes(p)) {
-                addedPermissions.push(p);
-            }
-        }
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: <@&${role.id}>`,
-                "The role's permissions were changed.",
-                "",
-                "**Changes**:",
-                "```diff",
-                ...addedPermissions.map(p => `+ ${PermissionsByName[p]}`),
-                ...removedPermissions.map(p => `- ${PermissionsByName[p]}`),
-                "```"
-            ])
-            .toJSON()
-        );
-    }
-
-    if (role.managed !== oldRole.managed || JSON.stringify(role.tags) !== JSON.stringify(oldRole.tags)) {
-        const managedType = await getRoleManagedType(role);
-        const og = role.tags;
-        role.tags = oldRole.tags;
-        const oldManagedType = await getRoleManagedType(role);
-        role.tags = og;
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Role Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Role: ${role.mention}`,
-                "This role's managed status was changed."
-            ])
-            .addField("Old Managed Status", oldManagedType || "None", false)
-            .addField("New Managed Status", managedType || "None", false)
-            .toJSON()
-        );
-    }
-
-    if (role.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(role.guild, AuditLogActionTypes.ROLE_UPDATE, e => e.targetID === role.id);
-        if (entry?.user && entry.isRecent) {
-            const embed = Util.makeEmbed(true)
-                .setTitle("Member Update: Blame")
-                .setColor(Colors.gold)
-                .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-            embeds.push(embed.toJSON());
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+        return log.finish(async () => findAuditLogEntry(role.guild, AuditLogActionTypes.ROLE_UPDATE, entry => entry.targetID === role.id));
+    });
 });

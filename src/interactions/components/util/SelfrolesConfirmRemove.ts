@@ -1,25 +1,19 @@
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
 
-export default class SelfrolesConfirmRemoveComponent extends BaseComponent {
-    action = "confirm-remove";
-    command = "selfroles";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { role }: BaseState & { role: string; }) {
-        // just in case someone opens a menu then loses permissions
+export default defineComponent<ValidLocation.GUILD, { role: string }>({
+    command: "selfroles",
+    action: "confirm-remove",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { role }) {
         if (!interaction.member.permissions.has("MANAGE_ROLES")) {
-            return interaction.editParent(Util.replaceContent({ content: `H-hey! You don't have permission to use that <@!${interaction.user.id}>...` }));
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_ROLES}** permission..` }));
+            return;
         }
-        const gConfig = await GuildConfig.get(interaction.guildID);
-        // components never expire and multiple can be opened
-        if (gConfig.selfroles.includes(role)) {
-            gConfig.selfroles.splice(gConfig.selfroles.indexOf(role), 1);
-            await gConfig.edit({ selfroles: gConfig.selfroles });
-        }
-
-        return interaction.editParent(Util.replaceContent({ content: `Congrats, <@&${role}> is no longer self assignable` }));
-    }
-}
+        await (await GuildConfig.get(interaction.guildID)).removeSelfrole(role);
+        await interaction.editParent(replaceContent({ allowedMentions: { roles: false }, content: `Congrats, <@&${role}> is no longer self assignable` }));
+    },
+});

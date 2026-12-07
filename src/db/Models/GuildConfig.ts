@@ -1,12 +1,12 @@
-/* eslint-disable unicorn/prefer-math-trunc */
-import Settings, { SettingsBits } from "../../util/settings/index.js";
-import Util from "../../util/Util.js";
-import db, { DBLiteral } from "../index.js";
-import type { AllowSymbol } from "../../util/@types/misc.js";
-import { Strings } from "@uwu-codes/utils";
-import assert from "node:assert";
+import { getFlags, hasBits, setBit } from "../../util/Bits.ts";
+import { ucwords } from "../../util/Strings.ts";
+import DB from "../DB.ts";
 
-interface Tag {
+import { deleteRow, getRow, insertRow, updateRow } from "./Model.ts";
+
+export const MAX_TAGS = 50;
+
+export interface Tag {
     content: string;
     createdAt: number;
     createdBy: string;
@@ -18,6 +18,7 @@ interface Tag {
 export interface GuildConfigData {
     created_at: Date;
     id: string;
+    left_at: Date | null;
     leveling_roles: string;
     modlog_webhook_channel_id: string | null;
     modlog_webhook_id: string | null;
@@ -33,264 +34,282 @@ export interface GuildConfigData {
     welcome_webhook_id: string | null;
     welcome_webhook_token: string | null;
 }
-export type GuildConfigCreationRequired = Pick<GuildConfigData, "id">;
-export type GuildConfigCreationIgnored = "created_at" | "updated_at";
-export type GuildConfigUpdateIgnored = "id" | "created_at" | "updated_at";
-export type GuildConfigCreationData = GuildConfigCreationRequired & Partial<Omit<GuildConfigData, keyof GuildConfigCreationRequired | GuildConfigCreationIgnored>>;
-export type GuildConfigUpdateData = AllowSymbol<Partial<Omit<GuildConfigData, GuildConfigUpdateIgnored>>>;
+export type GuildConfigUpdateData = Partial<Omit<GuildConfigData, "id" | "created_at" | "updated_at">>;
+
+export const SettingsBits = {
+    COMMAND_IMAGES: 1n << 0n,
+    SNIPE_DISABLED: 1n << 1n,
+    ANNOUNCE_LEVEL_UP: 1n << 2n,
+    AUTO_SOURCING: 1n << 3n,
+    MODLOG_ENABLED: 1n << 4n,
+    MODLOG_CASE_DELETING_ENABLED: 1n << 5n,
+    MODLOG_CASE_EDITING_ENABLED: 1n << 6n,
+    MODLOG_MODIFY_OTHERS_CASES_ENABLED: 1n << 7n,
+    MODLOG_WEBHOOK_MANAGED: 1n << 8n,
+    DM_BLAME: 1n << 9n,
+    WELCOME_ENABLED: 1n << 10n,
+    WELCOME_WEBHOOK_MANAGED: 1n << 11n,
+};
+export type SettingName = keyof typeof SettingsBits;
+export type ExcludedSettings = "MODLOG_ENABLED" | "MODLOG_CASE_DELETING_ENABLED" | "MODLOG_CASE_EDITING_ENABLED" | "MODLOG_MODIFY_OTHERS_CASES_ENABLED" | "MODLOG_WEBHOOK_MANAGED" | "WELCOME_WEBHOOK_MANAGED";
+
+export function parseSettings(value: bigint): {
+    announceLevelUp: boolean; autoSourcing: boolean; commandImages: boolean; dmBlame: boolean; modlogCaseDeletingEnabled: boolean; modlogCaseEditingEnabled: boolean;
+    modlogEnabled: boolean; modlogModifyOthersCasesEnabled: boolean; modlogWebhookManaged: boolean; snipeDisabled: boolean; welcomeEnabled: boolean; welcomeWebhookManaged: boolean;
+} {
+    return {
+        commandImages: hasBits(value, SettingsBits.COMMAND_IMAGES),
+        snipeDisabled: hasBits(value, SettingsBits.SNIPE_DISABLED),
+        announceLevelUp: hasBits(value, SettingsBits.ANNOUNCE_LEVEL_UP),
+        autoSourcing: hasBits(value, SettingsBits.AUTO_SOURCING),
+        modlogEnabled: hasBits(value, SettingsBits.MODLOG_ENABLED),
+        modlogCaseDeletingEnabled: hasBits(value, SettingsBits.MODLOG_CASE_DELETING_ENABLED),
+        modlogCaseEditingEnabled: hasBits(value, SettingsBits.MODLOG_CASE_EDITING_ENABLED),
+        modlogModifyOthersCasesEnabled: hasBits(value, SettingsBits.MODLOG_MODIFY_OTHERS_CASES_ENABLED),
+        modlogWebhookManaged: hasBits(value, SettingsBits.MODLOG_WEBHOOK_MANAGED),
+        dmBlame: hasBits(value, SettingsBits.DM_BLAME),
+        welcomeEnabled: hasBits(value, SettingsBits.WELCOME_ENABLED),
+        welcomeWebhookManaged: hasBits(value, SettingsBits.WELCOME_WEBHOOK_MANAGED),
+    };
+}
 
 export enum GuildWelcomeModifiers {
-    JOIN_ENABLED                 = 1 << 0,
-    LEAVE_ENABLED                = 1 << 1,
-    DISABLE_USER_MENTIONS        = 1 << 2,
-    DISABLE_ROLE_MENTIONS        = 1 << 3,
-    DISABLE_EVERYONE_MENTIONS    = 1 << 4,
-    SUPPRESS_EMBEDS              = 1 << 5,
-    WAIT_FOR_PASSING_MEMBER_GATE = 1 << 6,
-    SUPPRESS_NOTIFICATIONS       = 1 << 7,
-    IGNORE_BOTS                  = 1 << 8,
+    JOIN_ENABLED = 1,
+    LEAVE_ENABLED = 2,
+    DISABLE_USER_MENTIONS = 4,
+    DISABLE_ROLE_MENTIONS = 8,
+    DISABLE_EVERYONE_MENTIONS = 16,
+    SUPPRESS_EMBEDS = 32,
+    WAIT_FOR_PASSING_MEMBER_GATE = 64,
+    SUPPRESS_NOTIFICATIONS = 128,
+    IGNORE_BOTS = 256,
 }
+export type GuildWelcomeModifierName = keyof typeof GuildWelcomeModifiers;
+export const GuildWelcomeModifierKeys = Object.keys(GuildWelcomeModifiers).filter(key => Number.isNaN(Number(key))) as Array<GuildWelcomeModifierName>;
+export const GuildWelcomeModifiersChoices = GuildWelcomeModifierKeys.map(key => ({ name: ucwords(key.replaceAll("_", " ")), value: key }));
 
 export const ModlogSettingKeys = ["MODLOG_CASE_DELETING_ENABLED", "MODLOG_CASE_EDITING_ENABLED", "MODLOG_MODIFY_OTHERS_CASES_ENABLED"] as const;
 export const ModlogSettingNames: Record<typeof ModlogSettingKeys[number], string> = {
-    MODLOG_CASE_DELETING_ENABLED:       "Case Deleting",
-    MODLOG_CASE_EDITING_ENABLED:        "Case Editing",
-    MODLOG_MODIFY_OTHERS_CASES_ENABLED: "Modify Others Cases (Edit & Delete)"
+    MODLOG_CASE_DELETING_ENABLED: "Case Deleting",
+    MODLOG_CASE_EDITING_ENABLED: "Case Editing",
+    MODLOG_MODIFY_OTHERS_CASES_ENABLED: "Modify Others Cases (Edit & Delete)",
 };
-export const ModlogSettingChoices = Object.entries(ModlogSettingNames).map(([value, name]) => ({
-    name,
-    value
-}));
-export const GuildWelcomeModifierKeys = Object.keys(GuildWelcomeModifiers).filter(k => isNaN(Number(k))) as Array<keyof typeof GuildWelcomeModifiers>;
-export const GuildWelcomeModifiersChoices = GuildWelcomeModifierKeys.map(key => ({
-    name:  Strings.ucwords(key.replaceAll("_", " ")),
-    value: key
-}));
+export const ModlogSettingChoices = Object.entries(ModlogSettingNames).map(([value, name]) => ({ name, value }));
+
+export interface GuildWebhook { channelID: string; id: string; managed: boolean; token: string }
+export type LevelingRole = [role: string, level: number];
+
+function parseLevelingRoles(value: string): Array<LevelingRole> {
+    return [...value.matchAll(/\((\d+),(\d+)\)/g)].map(([, role, level]) => [role!, Number(level)]);
+}
+
+function formatLevelingRoles(roles: Array<LevelingRole>): string {
+    for (const [role, level] of roles) {
+        if (!/^\d+$/.test(role) || !Number.isInteger(level)) throw new TypeError(`invalid leveling role: ${role}, ${level}`);
+    }
+    return `{${roles.map(([role, level]) => `"(${role},${level})"`).join(",")}}`;
+}
 
 export default class GuildConfig {
     static TABLE = "guilds";
-    private _levelingRolesLevelMap?: Partial<Record<number, Array<string>>>;
-    private _levelingRolesList?: Array<string>;
-    private _levelingRolesRoleMap?: Partial<Record<string, number>>;
-    private _tagNames?: Array<string>;
-    _data: GuildConfigData;
-    createdAt: Date;
+    private _data!: GuildConfigData;
+    createdAt!: Date;
     id: string;
-    levelingRoles:  Array<[role: string, level: number]>;
-    modlog: {
+    levelingRoles!: Array<LevelingRole>;
+    modlog!: {
         caseDeletingEnabled: boolean;
         caseEditingEnabled: boolean;
         enabled: boolean;
         modifyOthersCasesEnabled: boolean;
-        webhook: (Record<"id" | "token" | "channelID", string> & { managed: boolean; }) | null;
+        webhook: GuildWebhook | null;
     };
-    selfroles: Array<string>;
-    settings: {
-        announceLevelUp: boolean;
-        autoSourcing: boolean;
-        commandImages: boolean;
-        dmBlame: boolean;
-        snipeDisabled: boolean;
-    };
-    tags: Record<string, Tag>;
-    updatedAt: Date | null;
-    welcome: {
+
+    selfroles!: Array<string>;
+    settings!: ReturnType<typeof parseSettings>;
+    tags!: Record<string, Tag>;
+    updatedAt!: Date | null;
+    welcome!: {
         enabled: boolean;
         joinMessage: string;
         leaveMessage: string;
-        modifiers: Array<keyof typeof GuildWelcomeModifiers>;
-        webhook: (Record<"id" | "token" | "channelID", string> & { managed: boolean; }) | null;
+        modifiers: Array<GuildWelcomeModifierName>;
+        webhook: GuildWebhook | null;
     };
+
     constructor(data: GuildConfigData) {
-        assert(data && data.id, "invalid id found in GuildConfig");
         this.id = data.id;
         this.load(data);
     }
 
-    static async create(data: GuildConfigCreationData) {
-        const res = await db.insert<string>(this.TABLE, data);
-        const createdObject = await this.get(res, false);
-        assert(createdObject !== null, "failed to create new guild config object");
-        return createdObject;
+    static async create(id: string): Promise<GuildConfig> {
+        // another request may have made it first
+        const row = await insertRow<GuildConfigData>(this.TABLE, { id }, true) ?? await getRow<GuildConfigData>(this.TABLE, id);
+        if (row === null) throw new Error(`failed to create guild config ${id}`);
+        return new GuildConfig(row);
     }
 
-    static async delete(id: string) {
-        return db.delete(this.TABLE, id);
+    static async delete(id: string): Promise<boolean> {
+        return deleteRow(this.TABLE, id);
     }
 
-    static async ensureExists(id: string) {
-        await this.get(id, true);
+    static async ensureExists(id: string): Promise<void> {
+        await insertRow(this.TABLE, { id }, true);
     }
 
     static async get(id: string, createIfNotExists: false): Promise<GuildConfig | null>;
     static async get(id: string, createIfNotExists?: true): Promise<GuildConfig>;
-    static async get(id: string, createIfNotExists = true) {
-        const { rows: [res] } = await db.query<GuildConfigData>(`SELECT * FROM ${this.TABLE} WHERE id = $1`, [id]);
-        if (!res) {
-            return createIfNotExists ? this.create({ id }) : null;
-        }
-        return new GuildConfig(res);
+    static async get(id: string, createIfNotExists = true): Promise<GuildConfig | null> {
+        const row = await getRow<GuildConfigData>(this.TABLE, id);
+        if (row) return new GuildConfig(row);
+        return createIfNotExists ? this.create(id) : null;
     }
 
-    get levelingRolesLevelMap() {
-        return (this._levelingRolesLevelMap ??= this.levelingRoles.reduce((a, [role, level]) => ((a![level] = [...(a![level] || []), role], a)), {} as GuildConfig["_levelingRolesLevelMap"]))!;
+    get levelingRolesLevelMap(): Partial<Record<number, Array<string>>> {
+        const map: Partial<Record<number, Array<string>>> = {};
+        for (const [role, level] of this.levelingRoles) (map[level] ??= []).push(role);
+        return map;
     }
 
-    get levelingRolesList() {
-        return (this._levelingRolesList ??= Object.keys(this.levelingRoles))!;
+    get levelingRolesList(): Array<string> {
+        return this.levelingRoles.map(([role]) => role);
     }
 
-    get levelingRolesRoleMap() {
-        return (this._levelingRolesRoleMap ??= this.levelingRoles.reduce((a, [role, level]) => ((a![role] = level, a)), {} as GuildConfig["_levelingRolesRoleMap"]))!;
+    get levelingRolesRoleMap(): Partial<Record<string, number>> {
+        return Object.fromEntries(this.levelingRoles);
     }
 
-    get tagNames() {
-        return (this._tagNames ??= Object.keys(this.tags))!;
+    get tagNames(): Array<string> {
+        return Object.keys(this.tags);
     }
 
-    private load(data: GuildConfigData) {
-        this._data           = data;
-        const settings     = Settings.parse(BigInt(data.settings));
-        this.createdAt     = data.created_at;
-        this.updatedAt     = data.updated_at;
-        this.modlog        = {
-            enabled:                  settings.modlogEnabled,
-            caseEditingEnabled:       settings.modlogCaseEditingEnabled,
-            caseDeletingEnabled:      settings.modlogCaseDeletingEnabled,
+    private load(data: GuildConfigData): this {
+        this._data = data;
+        const settings = parseSettings(BigInt(data.settings));
+        const webhook = (enabled: boolean, id: string | null, token: string | null, channelID: string | null, managed: boolean): GuildWebhook | null =>
+            !enabled || id === null || token === null || channelID === null ? null : { id, token, channelID, managed };
+        this.createdAt = data.created_at;
+        this.updatedAt = data.updated_at;
+        this.settings = settings;
+        this.selfroles = data.selfroles;
+        this.levelingRoles = parseLevelingRoles(data.leveling_roles);
+        this.tags = data.tags;
+        this.modlog = {
+            enabled: settings.modlogEnabled,
+            caseEditingEnabled: settings.modlogCaseEditingEnabled,
+            caseDeletingEnabled: settings.modlogCaseDeletingEnabled,
             modifyOthersCasesEnabled: settings.modlogModifyOthersCasesEnabled,
-            webhook:                  !settings.modlogEnabled || data.modlog_webhook_id === null || data.modlog_webhook_token === null || data.modlog_webhook_channel_id === null ? null : {
-                id:        data.modlog_webhook_id,
-                token:     data.modlog_webhook_token,
-                channelID: data.modlog_webhook_channel_id,
-                managed:   settings.modlogWebhookManaged
-            }
+            webhook: webhook(settings.modlogEnabled, data.modlog_webhook_id, data.modlog_webhook_token, data.modlog_webhook_channel_id, settings.modlogWebhookManaged),
         };
-        this.settings      = settings;
-        this.selfroles     = data.selfroles;
-        this.levelingRoles = data.leveling_roles.slice(1, -1).match(/"\(\d{15,25},\d{1,4}\)"/g)?.map(m => [m.slice(2).split(",")[0], Number(m.slice(0, -2).split(",")[1])]) ?? [];
-        this.tags          = data.tags;
-        this.welcome       = {
-            enabled:      settings.welcomeEnabled,
-            joinMessage:  data.welcome_join_message,
+        this.welcome = {
+            enabled: settings.welcomeEnabled,
+            joinMessage: data.welcome_join_message,
             leaveMessage: data.welcome_leave_message,
-            modifiers:    Util.getFlagsArray(GuildWelcomeModifiers, data.welcome_modifiers),
-            webhook:      !settings.welcomeEnabled || data.welcome_webhook_id === null || data.welcome_webhook_token === null || data.welcome_webhook_channel_id === null ? null : {
-                id:        data.welcome_webhook_id,
-                token:     data.welcome_webhook_token,
-                channelID: data.welcome_webhook_channel_id,
-                managed:   settings.welcomeWebhookManaged
-            }
+            modifiers: getFlags(GuildWelcomeModifiers, data.welcome_modifiers),
+            webhook: webhook(settings.welcomeEnabled, data.welcome_webhook_id, data.welcome_webhook_token, data.welcome_webhook_channel_id, settings.welcomeWebhookManaged),
         };
-        // make sure we reset the cached values when new data is loaded
-        if (this._levelingRolesRoleMap)  {
-            this._levelingRolesRoleMap = undefined;
-        }
-        if (this._levelingRolesLevelMap) {
-            this._levelingRolesLevelMap = undefined;
-        }
-        if (this._levelingRolesList)     {
-            this._levelingRolesList = undefined;
-        }
-        if (this._tagNames)              {
-            this._tagNames = undefined;
-        }
+        return this;
     }
 
-    async addLevelingRole(role: string, level: number) {
-        this.levelingRoles = [...this.levelingRoles, [role, level]];
-        await db.query(`UPDATE ${GuildConfig.TABLE} SET leveling_roles=ARRAY[${this.levelingRoles.map(([r, l]) => `ROW('${r}', ${l})::LEVELING_ROLE`).join(", ")}], updated_at=CURRENT_TIMESTAMP(3) WHERE id = $1`, [this.id]);
-        this._data.leveling_roles = `{${this.levelingRoles.map(([r, l]) => `(${r}, ${l})`).join(", ")}}`;
-        return this.load(this._data);
+    async addLevelingRole(role: string, level: number): Promise<this> {
+        return this.setLevelingRoles([...this.levelingRoles, [role, level]]);
     }
 
-    async delete() {
+    async addSelfrole(role: string): Promise<boolean> {
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET selfroles = array_append(selfroles, ${role}::BIGINT), updated_at = CURRENT_TIMESTAMP(3)
+            WHERE id = ${this.id} AND NOT ${role}::BIGINT = ANY(selfroles) RETURNING *`;
+        if (row) this.load(row);
+        return row !== undefined;
+    }
+
+    async createTag(name: string, content: string, user: string): Promise<"created" | "exists" | "limit"> {
+        const tag: Tag = { content, createdAt: Date.now(), createdBy: user, modifiedAt: null, modifiedBy: null, previousContent: null };
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET tags = tags || jsonb_build_object(${name}::TEXT, ${JSON.stringify(tag)}::TEXT::JSONB), updated_at = CURRENT_TIMESTAMP(3)
+            WHERE id = ${this.id} AND NOT jsonb_exists(tags, ${name}) AND (SELECT COUNT(*) FROM jsonb_object_keys(tags)) < ${MAX_TAGS} RETURNING *`;
+        if (row) {
+            this.load(row);
+            return "created";
+        }
+        await this.reload();
+        return this.tagNames.includes(name) ? "exists" : "limit";
+    }
+
+    async delete(): Promise<boolean> {
         return GuildConfig.delete(this.id);
     }
 
-    async edit(data: GuildConfigUpdateData) {
-        const res = await Util.genericEdit(GuildConfig, this.id, Util.removeUndefinedKV(data));
-        if (res !== null) {
-            this.load(res);
-        }
-
-        return res !== null;
+    async deleteTag(name: string): Promise<boolean> {
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET tags = tags - ${name}::TEXT, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${this.id} AND jsonb_exists(tags, ${name}) RETURNING *`;
+        if (row) this.load(row);
+        return row !== undefined;
     }
 
-    async removeLevelingRole(role: string) {
-        this.levelingRoles = this.levelingRoles.filter(([r, l]) => r !== role && l !== this.levelingRolesRoleMap[role]);
-        await db.query(`UPDATE ${GuildConfig.TABLE} SET leveling_roles=ARRAY[${this.levelingRoles.map(([r, l]) => `ROW('${r}', ${l})::LEVELING_ROLE`).join(", ")}], updated_at=CURRENT_TIMESTAMP(3) WHERE id = $1`, [this.id]);
-        this._data.leveling_roles = `{${this.levelingRoles.map(([r, l]) => `(${r}, ${l})`).join(", ")}}`;
-        return this.load(this._data);
+    async edit(data: GuildConfigUpdateData): Promise<boolean> {
+        const row = await updateRow<GuildConfigData>(GuildConfig.TABLE, this.id, data);
+        if (row !== null) this.load(row);
+        return row !== null;
     }
 
-    async resetModLog() {
-        await this.setSettings({
-            MODLOG_ENABLED:         false,
-            MODLOG_WEBHOOK_MANAGED: false
-        });
-        await this.edit({
-            modlog_webhook_id:         null,
-            modlog_webhook_token:      null,
-            modlog_webhook_channel_id: null
-        });
+    async modifyTag(name: string, content: string, user: string): Promise<boolean> {
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET tags = jsonb_set(tags, ARRAY[${name}::TEXT], tags->${name}::TEXT || jsonb_build_object('content', ${content}::TEXT, 'modifiedAt', ${Date.now()}::BIGINT,
+            'modifiedBy', ${user}::TEXT, 'previousContent', tags->${name}::TEXT->'content')), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${this.id} AND jsonb_exists(tags, ${name}) RETURNING *`;
+        if (row) this.load(row);
+        return row !== undefined;
     }
 
-    async resetWelcome() {
-        await this.setSettings({
-            WELCOME_ENABLED:         false,
-            WELCOME_WEBHOOK_MANAGED: false
-        });
-        await this.edit({
-            welcome_webhook_id:         null,
-            welcome_webhook_token:      null,
-            welcome_webhook_channel_id: null,
-            welcome_modifiers:          DBLiteral.DEFAULT,
-            welcome_join_message:       DBLiteral.DEFAULT,
-            welcome_leave_message:      DBLiteral.DEFAULT
-        });
+    async reload(): Promise<this> {
+        const row = await getRow<GuildConfigData>(GuildConfig.TABLE, this.id);
+        return row ? this.load(row) : this;
     }
 
-    async setModLog(id: string, token: string, channel: string, managed = false) {
-        await this.setSettings({
-            MODLOG_ENABLED:         true,
-            MODLOG_WEBHOOK_MANAGED: managed
-        });
-        await this.edit({
-            modlog_webhook_id:         id,
-            modlog_webhook_token:      token,
-            modlog_webhook_channel_id: channel
-        });
+    async removeLevelingRole(role: string): Promise<this> {
+        return this.setLevelingRoles(this.levelingRoles.filter(([r]) => r !== role));
     }
 
-    async setSetting(type: keyof typeof SettingsBits, value: boolean) {
-        const val = BigInt(this._data.settings);
-        const settings = String(value ? Util.addBits(val, SettingsBits[type]) : Util.removeBits(val, SettingsBits[type]));
-        return this.edit({ settings });
+    async removeSelfrole(role: string): Promise<boolean> {
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET selfroles = array_remove(selfroles, ${role}::BIGINT), updated_at = CURRENT_TIMESTAMP(3)
+            WHERE id = ${this.id} AND ${role}::BIGINT = ANY(selfroles) RETURNING *`;
+        if (row) this.load(row);
+        return row !== undefined;
     }
 
-    async setSettings(values: Partial<Record<keyof typeof SettingsBits, boolean>>) {
+    async resetModLog(): Promise<void> {
+        await this.setSettings({ MODLOG_ENABLED: false, MODLOG_WEBHOOK_MANAGED: false });
+        await this.edit({ modlog_webhook_id: null, modlog_webhook_token: null, modlog_webhook_channel_id: null });
+    }
+
+    async resetWelcome(): Promise<void> {
+        await this.setSettings({ WELCOME_ENABLED: false, WELCOME_WEBHOOK_MANAGED: false });
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET welcome_webhook_id = NULL, welcome_webhook_token = NULL, welcome_webhook_channel_id = NULL,
+            welcome_modifiers = DEFAULT, welcome_join_message = DEFAULT, welcome_leave_message = DEFAULT, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${this.id} RETURNING *`;
+        if (row) this.load(row);
+    }
+
+    async setLevelingRoles(roles: Array<LevelingRole>): Promise<this> {
+        const [row] = await DB<Array<GuildConfigData>>`UPDATE guilds SET leveling_roles = ${formatLevelingRoles(roles)}::LEVELING_ROLE[], updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${this.id} RETURNING *`;
+        return row ? this.load(row) : this;
+    }
+
+    async setModLog(id: string, token: string, channel: string, managed = false): Promise<void> {
+        await this.setSettings({ MODLOG_ENABLED: true, MODLOG_WEBHOOK_MANAGED: managed });
+        await this.edit({ modlog_webhook_id: id, modlog_webhook_token: token, modlog_webhook_channel_id: channel });
+    }
+
+    async setSetting(type: SettingName, value: boolean): Promise<boolean> {
+        return this.setSettings({ [type]: value });
+    }
+
+    async setSettings(values: Partial<Record<SettingName, boolean>>): Promise<boolean> {
         let settings = BigInt(this._data.settings);
-        for (const [type, value] of Object.entries(values)) {
-            settings = value ? Util.addBits(settings, SettingsBits[type as keyof typeof SettingsBits]) : Util.removeBits(settings, SettingsBits[type as keyof typeof SettingsBits]);
-        }
+        for (const [type, value] of Object.entries(values) as Array<[SettingName, boolean]>) settings = setBit(settings, SettingsBits[type], value);
         return this.edit({ settings: String(settings) });
     }
 
-    async setWelcome(id: string, token: string, channel: string, managed = false) {
-        await this.setSettings({
-            WELCOME_ENABLED:         true,
-            WELCOME_WEBHOOK_MANAGED: managed
-        });
-        await this.edit({
-            welcome_webhook_id:         id,
-            welcome_webhook_token:      token,
-            welcome_webhook_channel_id: channel
-        });
+    async setWelcome(id: string, token: string, channel: string, managed = false): Promise<void> {
+        await this.setSettings({ WELCOME_ENABLED: true, WELCOME_WEBHOOK_MANAGED: managed });
+        await this.edit({ welcome_webhook_id: id, welcome_webhook_token: token, welcome_webhook_channel_id: channel });
     }
 
-    async setWelcomeModifier(type: typeof GuildWelcomeModifierKeys[number], value: boolean) {
-        return this.edit({
-            welcome_modifiers: value ? Util.addBits(this._data.welcome_modifiers, GuildWelcomeModifiers[type]) : Util.removeBits(this._data.welcome_modifiers, GuildWelcomeModifiers[type])
-        });
+    async setWelcomeModifier(type: GuildWelcomeModifierName, value: boolean): Promise<boolean> {
+        return this.edit({ welcome_modifiers: setBit(this._data.welcome_modifiers, GuildWelcomeModifiers[type], value) });
     }
 }

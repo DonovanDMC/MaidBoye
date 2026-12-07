@@ -1,23 +1,17 @@
-import GuildConfig from "./GuildConfig.js";
-import db, { type CountResult } from "../index.js";
-import AutoPostingWebhookFailureHandler from "../../util/handlers/AutoPostingWebhookFailureHandler.js";
-import Config from "../../config/index.js";
-import { Colors } from "../../util/Constants.js";
-import Util from "../../util/Util.js";
-import Logger from "@uwu-codes/logger";
-import {
-    type AnyTextableGuildChannelWithoutThreads,
-    type ApplicationCommandOptionsChoice,
-    type ApplicationCommandOptionTypes,
-    type Client,
-    DiscordRESTError,
-    type ExecuteWebhookOptions,
-    JSONErrorCodes
-} from "oceanic.js";
 import { EmbedBuilder } from "@oceanicjs/builders";
-import assert from "node:assert";
-import { randomUUID } from "node:crypto";
+import { type AnyTextableGuildChannelWithoutThreads, type ExecuteWebhookOptions } from "oceanic.js";
 
+import Config from "../../config/Config.ts";
+import { Colors, Icons } from "../../util/Constants.ts";
+import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
+import { getLogger } from "../../util/Logger.ts";
+import { readableConstant } from "../../util/Strings.ts";
+import DB from "../DB.ts";
+
+import GuildConfig from "./GuildConfig.ts";
+import { deleteRow, getRow, insertRow } from "./Model.ts";
+
+import type MaidBoye from "../../Client.ts";
 
 export interface AutoPostingEntryData {
     channel_id: string;
@@ -27,61 +21,58 @@ export interface AutoPostingEntryData {
     status: AutoPostingStatus;
     time: AutoPostingTime;
     type: AutoPostingTypes;
-    updated_at: Date;
+    updated_at: Date | null;
     webhook_id: string;
     webhook_token: string;
 }
-export type AutoPostingEntryCreationRequired = Pick<AutoPostingEntryData, "type" | "time" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id">;
-export type AutoPostingEntryCreationIgnored = "id" | "created_at" | "updated_at";
-export type AutoPostingEntryUpdateIgnored = "id" | "created_at" | "updated_at" | "type" | "guild_id" | "time";
-export type AutoPostingEntryCreationData = AutoPostingEntryCreationRequired & Partial<Omit<AutoPostingEntryData, keyof AutoPostingEntryCreationRequired | AutoPostingEntryCreationIgnored>>;
-export type AutoPostingEntryUpdateData = Partial<Omit<AutoPostingEntryData, AutoPostingEntryUpdateIgnored>>;
+export type AutoPostingEntryCreationData = Pick<AutoPostingEntryData, "type" | "time" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id"> & Partial<Pick<AutoPostingEntryData, "status">>;
+
 export enum AutoPostingTypes {
-    BIRB            = 1,
-    BLEP            = 2,
-    BUNNY           = 3,
-    CAT             = 4,
-    DIKDIK          = 5,
-    DOG             = 6,
-    DUCK            = 7,
-    FOX             = 8,
-    KOALA           = 9,
-    OTTER           = 10,
-    OWL             = 11,
-    PANDA           = 12,
-    SNEK            = 13,
-    TURTLE          = 14,
-    RED_PANDA       = 15,
-    WOLF            = 16,
-    BOOP            = 17,
-    CUDDLE          = 18,
-    FLOP            = 19,
-    FURSUIT         = 20,
-    HOLD            = 21,
-    HOWL            = 22,
-    HUG             = 23,
-    KISS            = 24,
-    LICK            = 25,
-    BULGE_YIFF      = 26,
+    BIRB = 1,
+    BLEP = 2,
+    BUNNY = 3,
+    CAT = 4,
+    DIKDIK = 5,
+    DOG = 6,
+    DUCK = 7,
+    FOX = 8,
+    KOALA = 9,
+    OTTER = 10,
+    OWL = 11,
+    PANDA = 12,
+    SNEK = 13,
+    TURTLE = 14,
+    RED_PANDA = 15,
+    WOLF = 16,
+    BOOP = 17,
+    CUDDLE = 18,
+    FLOP = 19,
+    FURSUIT = 20,
+    HOLD = 21,
+    HOWL = 22,
+    HUG = 23,
+    KISS = 24,
+    LICK = 25,
+    BULGE_YIFF = 26,
     ANDROMORPH_YIFF = 27,
-    GAY_YIFF        = 28,
-    GYNOMORPH_YIFF  = 29,
-    LESBIAN_YIFF    = 30,
-    STRAIGHT_YIFF   = 31
+    GAY_YIFF = 28,
+    GYNOMORPH_YIFF = 29,
+    LESBIAN_YIFF = 30,
+    STRAIGHT_YIFF = 31,
 }
 export enum AutoPostingStatus {
-    ENABLED  = 0,
+    ENABLED = 0,
     DISABLED = 1,
     FAILED_NSFW_CHECK = 2,
     WEBHOOK_DELETED = 3,
-    REPEATED_FAILURES = 4
+    REPEATED_FAILURES = 4,
 }
-export const AutoPostingStatusNames = {
-    [AutoPostingStatus.ENABLED]:           "Enabled",
-    [AutoPostingStatus.DISABLED]:          "Disabled (Manually)",
+export const AutoPostingStatusNames: Record<AutoPostingStatus, string> = {
+    [AutoPostingStatus.ENABLED]: "Enabled",
+    [AutoPostingStatus.DISABLED]: "Disabled (Manually)",
     [AutoPostingStatus.FAILED_NSFW_CHECK]: "Disabled (Failed NSFW Check)",
-    [AutoPostingStatus.WEBHOOK_DELETED]:   "Disabled (Webhook Deleted)",
-    [AutoPostingStatus.REPEATED_FAILURES]: "Disabled (Repeated Failures)"
+    [AutoPostingStatus.WEBHOOK_DELETED]: "Disabled (Webhook Deleted)",
+    [AutoPostingStatus.REPEATED_FAILURES]: "Disabled (Repeated Failures)",
 };
 export const AutoPostingNSFW = [
     AutoPostingTypes.BULGE_YIFF,
@@ -89,28 +80,39 @@ export const AutoPostingNSFW = [
     AutoPostingTypes.GAY_YIFF,
     AutoPostingTypes.GYNOMORPH_YIFF,
     AutoPostingTypes.LESBIAN_YIFF,
-    AutoPostingTypes.STRAIGHT_YIFF
+    AutoPostingTypes.STRAIGHT_YIFF,
 ];
 export const AutoPostingCategories = {
-    ANIMALS:    [AutoPostingTypes.BIRB, AutoPostingTypes.BLEP, AutoPostingTypes.BUNNY, AutoPostingTypes.CAT, AutoPostingTypes.DIKDIK, AutoPostingTypes.DOG, AutoPostingTypes.DUCK, AutoPostingTypes.FOX, AutoPostingTypes.KOALA | AutoPostingTypes.OTTER, AutoPostingTypes.OWL, AutoPostingTypes.PANDA, AutoPostingTypes.SNEK, AutoPostingTypes.TURTLE, AutoPostingTypes.RED_PANDA, AutoPostingTypes.WOLF],
-    FURRY:      [AutoPostingTypes.FURSUIT, AutoPostingTypes.HOLD, AutoPostingTypes.HOWL, AutoPostingTypes.HUG, AutoPostingTypes.KISS, AutoPostingTypes.LICK],
-    FURRY_NSFW: AutoPostingNSFW
+    ANIMALS: [
+        AutoPostingTypes.BIRB, AutoPostingTypes.BLEP, AutoPostingTypes.BUNNY, AutoPostingTypes.CAT, AutoPostingTypes.DIKDIK, AutoPostingTypes.DOG, AutoPostingTypes.DUCK, AutoPostingTypes.FOX,
+        AutoPostingTypes.KOALA, AutoPostingTypes.OTTER, AutoPostingTypes.OWL, AutoPostingTypes.PANDA, AutoPostingTypes.SNEK, AutoPostingTypes.TURTLE, AutoPostingTypes.RED_PANDA, AutoPostingTypes.WOLF,
+    ],
+    FURRY: [AutoPostingTypes.FURSUIT, AutoPostingTypes.HOLD, AutoPostingTypes.HOWL, AutoPostingTypes.HUG, AutoPostingTypes.KISS, AutoPostingTypes.LICK],
+    FURRY_NSFW: AutoPostingNSFW,
 };
-export const AutoPostingCategoryChoices: Array<ApplicationCommandOptionsChoice<ApplicationCommandOptionTypes.STRING>> = Object.keys(AutoPostingCategories).map(category => ({
-    name:  category === "FURRY_NSFW" ? "Furry NSFW" : Util.readableConstant(category),
-    value: category
+export const AutoPostingCategoryChoices = Object.keys(AutoPostingCategories).map(category => ({
+    name: category === "FURRY_NSFW" ? "Furry NSFW" : readableConstant(category),
+    value: category,
 }));
-export const ValidAutoPostingTimes = [5, 10, 15, 30, 60] as const;
-if (Config.isDevelopment) {
-    (ValidAutoPostingTimes as unknown as Array<number>).unshift(1);
-}
-export type AutoPostingTime = typeof ValidAutoPostingTimes[number];
+export const ValidAutoPostingTimes: ReadonlyArray<number> = Config.development ? [1, 5, 10, 15, 30, 60] : [5, 10, 15, 30, 60];
+export type AutoPostingTime = 1 | 5 | 10 | 15 | 30 | 60;
+
+export const AutoPostingFailures = new WebhookFailures<AutoPostingEntry>({
+    name: "AutoPostingWebhookFailures",
+    title: "Auto Posting Disabled",
+    total: 3,
+    window: 24 * 60 * 60 * 1000,
+    describe: (entry): string => `Autoposting of "${readableConstant(AutoPostingTypes[entry.type])}"`,
+    disable: async (entry): Promise<AutoPostingEntry> => entry.disable(AutoPostingStatus.REPEATED_FAILURES),
+});
+
+export type AddCheck = "MAX_ENABLED" | "MAX_PER_TYPE" | "CHANNEL_ALREADY_ENABLED";
+
 export default class AutoPostingEntry {
     static MAX_ENABLED = 30;
     static MAX_PER_TYPE = 3;
     static MAX_TOTAL = 50;
     static TABLE = "autoposting";
-    _data: AutoPostingEntryData;
     channelID: string;
     createdAt: Date;
     guildID: string;
@@ -118,190 +120,146 @@ export default class AutoPostingEntry {
     status: AutoPostingStatus;
     time: AutoPostingTime;
     type: AutoPostingTypes;
-    updatedAt: Date;
-    webhook: {
-        id: string;
-        token: string;
-    };
+    updatedAt: Date | null;
+    webhook: { id: string; token: string };
     constructor(data: AutoPostingEntryData) {
-        assert(data && data.id, "invalid id found in AutoPostingEntry");
         this.id = data.id;
-        this.load(data);
-    }
-
-    static async canAdd(type: AutoPostingTypes, guild: string, channel: string) {
-        const autos = await AutoPostingEntry.getAll(guild, "enabled");
-        if (autos.length >= AutoPostingEntry.MAX_ENABLED) {
-            return "MAX_ENABLED" as const;
-        }
-
-        const typeCount = autos.filter(a => a.type === type).length;
-        if (typeCount >= AutoPostingEntry.MAX_PER_TYPE) {
-            return "MAX_PER_TYPE" as const;
-        }
-
-        if (typeCount > 0 && autos.some(ev => ev.type === type && ev.channelID === channel)) {
-            return "CHANNEL_ALREADY_ENABLED" as const;
-        }
-
-        return true;
-    }
-
-    static async create(data: AutoPostingEntryCreationData) {
-        await GuildConfig.ensureExists(data.guild_id);
-        const res = await db.insert<string>(this.TABLE, { ...data, id: randomUUID() });
-        const createdObject = await this.get(res);
-        assert(createdObject !== null, "failed to create new AutoPostingEntry object");
-        return createdObject;
-    }
-
-    static async delete(id: string) {
-        return db.delete(this.TABLE, id);
-    }
-
-    static async get(id: string) {
-        const { rows: [res] } = await db.query<AutoPostingEntryData>(`SELECT * FROM ${this.TABLE} WHERE id = $1`, [id]);
-        return res ? new AutoPostingEntry(res) : null;
-    }
-
-    static async getAll(guild: string, filter?: "enabled" | "disabled") {
-        const { rows } = await db.query<AutoPostingEntryData>(`SELECT * FROM ${this.TABLE} WHERE guild_id = $1${filter ? ` AND status ${filter === "enabled" ? "=" : "!="} $2` : ""}`, filter ? [guild, AutoPostingStatus.ENABLED ] : [guild]);
-        return rows.map(row => new AutoPostingEntry(row));
-    }
-
-    static async getCount(guild: string, type?: AutoPostingTypes, channel?: string, includeDisabled = false) {
-        let i = 1;
-        const query = [
-            "guild_id = $1"
-        ];
-        const values: Array<string | number> = [guild];
-        if (type !== undefined) {
-            query.push(`type = $${++i}`);
-            values.push(type);
-        }
-        if (channel) {
-            query.push(`channel_id = $${++i}`);
-            values.push(channel);
-        }
-        if (!includeDisabled) {
-            query.push(`status = $${++i}`);
-            values.push(AutoPostingStatus.ENABLED);
-        }
-        const { rows: [{ count: rawCount }] } = await db.query<CountResult>(`SELECT COUNT(*) FROM ${this.TABLE} WHERE ${query.join(" AND ")}`, values);
-        return Number(rawCount);
-    }
-
-    static async getTime(time: AutoPostingEntry["time"]) {
-        const { rows } = await db.query<AutoPostingEntryData>(`SELECT * FROM ${this.TABLE} WHERE time = $1 AND status = $2`, [time, AutoPostingStatus.ENABLED]);
-        return rows.map(row => new AutoPostingEntry(row));
-    }
-
-    private load(data: AutoPostingEntryData) {
-        this._data     = data;
         this.channelID = data.channel_id;
         this.createdAt = data.created_at;
-        this.time      = data.time;
-        this.type      = data.type;
-        this.guildID   = data.guild_id;
-        this.status    = data.status;
+        this.guildID = data.guild_id;
+        this.status = data.status;
+        this.time = data.time;
+        this.type = data.type;
         this.updatedAt = data.updated_at;
-        this.webhook   = {
-            id:    data.webhook_id,
-            token: data.webhook_token
-        };
+        this.webhook = { id: data.webhook_id, token: data.webhook_token };
     }
 
-    async canEnable(client: Client) {
-        if (this.status === AutoPostingStatus.ENABLED) {
-            return "ALREADY_ENABLED" as const;
-        }
-
-        if (this.status === AutoPostingStatus.WEBHOOK_DELETED) {
-            return "WEBHOOK_DELETED" as const;
-        }
-
-        const addCheck = await AutoPostingEntry.canAdd(this.type, this.guildID, this.channelID);
-        if (addCheck !== true) {
-            return addCheck;
-        }
-
-        if (!await this.checkNSFW(client)) {
-            return "NSFW_CHECK_FAILED" as const;
-        }
-
+    static async canAdd(type: AutoPostingTypes, guild: string, channel: string): Promise<AddCheck | true> {
+        const enabled = await this.getAll(guild, "enabled");
+        if (enabled.length >= this.MAX_ENABLED) return "MAX_ENABLED";
+        const ofType = enabled.filter(entry => entry.type === type);
+        if (ofType.length >= this.MAX_PER_TYPE) return "MAX_PER_TYPE";
+        if (ofType.some(entry => entry.channelID === channel)) return "CHANNEL_ALREADY_ENABLED";
         return true;
     }
 
-    async checkNSFW(client: Client, isRetry = false): Promise<boolean> {
-        if (!AutoPostingNSFW.includes(this.type)) {
-            return true;
-        }
+    static async create(data: AutoPostingEntryCreationData): Promise<AutoPostingEntry> {
+        await GuildConfig.ensureExists(data.guild_id);
+        return new AutoPostingEntry((await insertRow<AutoPostingEntryData>(this.TABLE, { ...data, id: crypto.randomUUID() }))!);
+    }
+
+    static async delete(id: string): Promise<boolean> {
+        return deleteRow(this.TABLE, id);
+    }
+
+    static async get(id: string): Promise<AutoPostingEntry | null> {
+        const row = await getRow<AutoPostingEntryData>(this.TABLE, id);
+        return row ? new AutoPostingEntry(row) : null;
+    }
+
+    static async getAll(guild: string, filter?: "enabled" | "disabled"): Promise<Array<AutoPostingEntry>> {
+        const status = filter === undefined ? DB`` : (filter === "enabled" ? DB`AND status = ${AutoPostingStatus.ENABLED}` : DB`AND status != ${AutoPostingStatus.ENABLED}`);
+        const rows = await DB<Array<AutoPostingEntryData>>`SELECT * FROM autoposting WHERE guild_id = ${guild} ${status}`;
+        return rows.map(row => new AutoPostingEntry(row));
+    }
+
+    static async getCount(guild: string, type?: AutoPostingTypes, channel?: string, includeDisabled = false): Promise<number> {
+        const [{ count }] = await DB<[{ count: string }]>`SELECT COUNT(*) FROM autoposting WHERE guild_id = ${guild}
+            ${type === undefined ? DB`` : DB`AND type = ${type}`}
+            ${channel === undefined ? DB`` : DB`AND channel_id = ${channel}`}
+            ${includeDisabled ? DB`` : DB`AND status = ${AutoPostingStatus.ENABLED}`}`;
+        return Number(count);
+    }
+
+    static async getForGuild(guild: string, id: string): Promise<AutoPostingEntry | null> {
+        const entry = await this.get(id);
+        return entry?.guildID === guild ? entry : null;
+    }
+
+    static async getTime(time: AutoPostingTime): Promise<Array<AutoPostingEntry>> {
+        const rows = await DB<Array<AutoPostingEntryData>>`SELECT * FROM autoposting WHERE time = ${time} AND status = ${AutoPostingStatus.ENABLED}`;
+        return rows.map(row => new AutoPostingEntry(row));
+    }
+
+    get typeName(): string {
+        return readableConstant(AutoPostingTypes[this.type]);
+    }
+
+    async canEnable(client: MaidBoye): Promise<AddCheck | "ALREADY_ENABLED" | "WEBHOOK_DELETED" | "NSFW_CHECK_FAILED" | true> {
+        if (this.status === AutoPostingStatus.ENABLED) return "ALREADY_ENABLED";
+        if (this.status === AutoPostingStatus.WEBHOOK_DELETED) return "WEBHOOK_DELETED";
+        const addCheck = await AutoPostingEntry.canAdd(this.type, this.guildID, this.channelID);
+        if (addCheck !== true) return addCheck;
+        if (!await this.checkNSFW(client)) return "NSFW_CHECK_FAILED";
+        return true;
+    }
+
+    async checkNSFW(client: MaidBoye, isRetry = false): Promise<boolean> {
+        if (!AutoPostingNSFW.includes(this.type)) return true;
         const channel = await client.rest.channels.get<AnyTextableGuildChannelWithoutThreads>(this.channelID).catch(() => null);
         if (channel === null) {
-            const check = await this.checkWebhook(client);
-            if (check !== null) {
-                await db.query(`UPDATE ${AutoPostingEntry.TABLE} SET channel_id = $1 WHERE id = $2`, [check, this.id]);
-                this.channelID = this._data.channel_id = check;
+            // the webhook may have been moved to another channel
+            const moved = await this.checkWebhook(client);
+            if (moved !== null) {
+                await DB`UPDATE autoposting SET channel_id = ${moved} WHERE id = ${this.id}`;
+                this.channelID = moved;
             }
             return isRetry ? false : this.checkNSFW(client, true);
         }
-        if (channel.nsfw === false) {
+        if (!channel.nsfw) {
             await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
                 embeds: new EmbedBuilder()
                     .setTitle("AutoPosting Disabled")
                     .setTimestamp(new Date().toISOString())
-                    .setAuthor("Maid Boye", Config.botIcon)
-                    .setDescription(`AutoPosting of "${Util.readableConstant(AutoPostingTypes[this.type])}" has been disabled because this channel is not NSFW.`)
+                    .setAuthor("Maid Boye", Icons.bot)
+                    .setDescription(`AutoPosting of "${this.typeName}" has been disabled because this channel is not NSFW.`)
                     .setColor(Colors.gold)
-                    .toJSON(true)
+                    .toJSON(true),
             }).catch(() => null);
             await this.disable(AutoPostingStatus.FAILED_NSFW_CHECK);
         }
         return channel.nsfw;
     }
 
-    async checkWebhook(client: Client) {
+    async checkWebhook(client: MaidBoye): Promise<string | null> {
         try {
             const webhook = await client.rest.webhooks.get(this.webhook.id, this.webhook.token);
-            return webhook.channelID!;
+            return webhook.channelID;
         } catch (err) {
-            await (err instanceof DiscordRESTError && (err.code === JSONErrorCodes.UNKNOWN_WEBHOOK || err.code === JSONErrorCodes.INVALID_WEBHOOK_TOKEN) ? this.disable(AutoPostingStatus.WEBHOOK_DELETED) : AutoPostingWebhookFailureHandler.tick(this));
+            await (isGone(err) ? this.disable(AutoPostingStatus.WEBHOOK_DELETED) : AutoPostingFailures.tick(client, this));
             return null;
         }
     }
 
-    async delete() {
+    async delete(): Promise<boolean> {
         return AutoPostingEntry.delete(this.id);
     }
 
-    async disable(type: Exclude<AutoPostingStatus, AutoPostingStatus.ENABLED>) {
-        await db.query(`UPDATE ${AutoPostingEntry.TABLE} SET status = $1 WHERE id = $2`, [type, this.id]);
-        this._data.status = this.status = type;
+    async disable(status: Exclude<AutoPostingStatus, AutoPostingStatus.ENABLED>): Promise<this> {
+        await DB`UPDATE autoposting SET status = ${status} WHERE id = ${this.id}`;
+        this.status = status;
         return this;
     }
 
-    async enable() {
-        await db.query(`UPDATE ${AutoPostingEntry.TABLE} SET status = $1 WHERE id = $2`, [AutoPostingStatus.ENABLED, this.id]);
-        this._data.status = this.status = AutoPostingStatus.ENABLED;
+    async enable(): Promise<this> {
+        await DB`UPDATE autoposting SET status = ${AutoPostingStatus.ENABLED} WHERE id = ${this.id}`;
+        this.status = AutoPostingStatus.ENABLED;
         return this;
     }
 
-    async execute(client: Client, options: ExecuteWebhookOptions) {
-        if (this.status !== AutoPostingStatus.ENABLED) {
-            return null;
-        }
-        if (!(await this.checkNSFW(client))) {
-            Logger.getLogger("AutoPosting").warn(`AutoPosting of "${Util.readableConstant(AutoPostingTypes[this.type])}" has been disabled because the NSFW check failed.`);
+    async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<string | null> {
+        if (this.status !== AutoPostingStatus.ENABLED) return null;
+        if (!await this.checkNSFW(client)) {
+            getLogger("AutoPosting").warn(`AutoPosting of "${this.typeName}" has been disabled because the NSFW check failed.`);
             return null;
         }
         try {
             return (await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, { ...options, wait: true })).id;
         } catch (err) {
-            Logger.getLogger("AutoPostingExecution").error(`Failed to execute autoposting entry ${this.id} for guild ${this.guildID} (type: ${Util.readableConstant(AutoPostingTypes[this.type])})`);
-            if (!(err instanceof DiscordRESTError && (err.code === JSONErrorCodes.UNKNOWN_WEBHOOK || err.code === JSONErrorCodes.INVALID_WEBHOOK_TOKEN))) {
-                Logger.getLogger("AutoPostingExecution").error(err);
-            }
-            await AutoPostingWebhookFailureHandler.tick(this, err instanceof DiscordRESTError && (err.code === JSONErrorCodes.UNKNOWN_WEBHOOK || err.code === JSONErrorCodes.INVALID_WEBHOOK_TOKEN));
+            const log = getLogger("AutoPostingExecution");
+            log.error(`Failed to execute autoposting entry ${this.id} for guild ${this.guildID} (type: ${this.typeName})`);
+            if (!isGone(err)) log.error(err);
+            await AutoPostingFailures.tick(client, this, isGone(err));
             return null;
         }
     }

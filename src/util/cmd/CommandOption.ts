@@ -1,37 +1,12 @@
-import type {
-    ApplicationCommandOptions,
-    ApplicationCommandOptionsAttachment,
-    ApplicationCommandOptionsBoolean,
-    ApplicationCommandOptionsChannel,
-    ApplicationCommandOptionsChoice,
-    ApplicationCommandOptionsInteger,
-    ApplicationCommandOptionsMentionable,
-    ApplicationCommandOptionsNumber,
-    ApplicationCommandOptionsRole,
-    ApplicationCommandOptionsString,
-    ApplicationCommandOptionsSubCommand,
-    ApplicationCommandOptionsSubCommandGroup,
-    ApplicationCommandOptionsUser,
-    ApplicationCommandOptionsWithValue,
-    ChannelTypes
+import {
+    type ApplicationCommandOptions,
+    type ApplicationCommandOptionsChoice,
+    type ApplicationCommandOptionsWithValue,
+    ApplicationCommandOptionTypes,
+    type ChannelTypes,
 } from "oceanic.js";
-import { ApplicationCommandOptionTypes } from "oceanic.js";
 
-interface OptionMap {
-    [ApplicationCommandOptionTypes.ATTACHMENT]: ApplicationCommandOptionsAttachment;
-    [ApplicationCommandOptionTypes.BOOLEAN]: ApplicationCommandOptionsBoolean;
-    [ApplicationCommandOptionTypes.CHANNEL]: ApplicationCommandOptionsChannel;
-    [ApplicationCommandOptionTypes.INTEGER]: ApplicationCommandOptionsInteger;
-    [ApplicationCommandOptionTypes.MENTIONABLE]: ApplicationCommandOptionsMentionable;
-    [ApplicationCommandOptionTypes.NUMBER]: ApplicationCommandOptionsNumber;
-    [ApplicationCommandOptionTypes.ROLE]: ApplicationCommandOptionsRole;
-    [ApplicationCommandOptionTypes.STRING]: ApplicationCommandOptionsString;
-    [ApplicationCommandOptionTypes.SUB_COMMAND]: ApplicationCommandOptionsSubCommand;
-    [ApplicationCommandOptionTypes.SUB_COMMAND_GROUP]: ApplicationCommandOptionsSubCommandGroup;
-    [ApplicationCommandOptionTypes.USER]: ApplicationCommandOptionsUser;
-}
-
-export default class CommandOption<T extends ApplicationCommandOptionTypes = ApplicationCommandOptionTypes, O extends ApplicationCommandOptions = OptionMap[T]> {
+export default class CommandOption<T extends ApplicationCommandOptionTypes = ApplicationCommandOptionTypes> {
     autocomplete?: boolean;
     channelTypes?: Array<ChannelTypes>;
     choices: Array<ApplicationCommandOptionsChoice> = [];
@@ -40,7 +15,6 @@ export default class CommandOption<T extends ApplicationCommandOptionTypes = App
     min?: number;
     name: string;
     options: Array<ApplicationCommandOptions> = [];
-    parent?: CommandOption<T>;
     required?: boolean;
     type: T;
     constructor(type: T, name: string) {
@@ -48,130 +22,73 @@ export default class CommandOption<T extends ApplicationCommandOptionTypes = App
         this.name = name;
     }
 
-    addChoice(name: string, value: string) {
+    addChoice(name: string, value: string | number): this {
         this.choices.push({ name, value });
         return this;
     }
 
-    addOption(option: CommandOption | ApplicationCommandOptions) {
-        if (option instanceof CommandOption) {
-            option = option.finalizeOption();
-        }
-        this.options.push(option);
+    addOption(option: CommandOption | ApplicationCommandOptions): this {
+        this.options.push(option instanceof CommandOption ? option.finalizeOption() : option);
         return this;
     }
 
-    finalizeOption() {
-        let res: ApplicationCommandOptions;
-        switch (this.type) {
-            case ApplicationCommandOptionTypes.SUB_COMMAND: {
-                res = {
-                    type:        this.type,
-                    name:        this.name,
-                    description: this.description,
-                    options:     this.options as Array<ApplicationCommandOptionsWithValue>
-                } as ApplicationCommandOptionsSubCommand;
-                break;
-            }
-
-            case ApplicationCommandOptionTypes.SUB_COMMAND_GROUP: {
-                res = {
-                    type:        this.type,
-                    name:        this.name,
-                    description: this.description,
-                    options:     this.options
-                } as ApplicationCommandOptionsSubCommandGroup;
-                break;
-            }
-
-            case ApplicationCommandOptionTypes.STRING: {
-                res = {
-                    type:         this.type,
-                    name:         this.name,
-                    description:  this.description,
-                    autocomplete: this.autocomplete,
-                    choices:      this.choices,
-                    minLength:    this.min,
-                    maxLength:    this.max,
-                    required:     this.required
-                } as ApplicationCommandOptionsString;
-                break;
-            }
-
-            case ApplicationCommandOptionTypes.INTEGER:
-            case ApplicationCommandOptionTypes.NUMBER: {
-                res = {
-                    type:        this.type,
-                    name:        this.name,
-                    description: this.description,
-                    choices:     this.choices,
-                    minValue:    this.min,
-                    maxValue:    this.max,
-                    required:    this.required
-                } as ApplicationCommandOptionsInteger | ApplicationCommandOptionsNumber;
-                break;
-            }
-
-            case ApplicationCommandOptionTypes.BOOLEAN:
-            case ApplicationCommandOptionTypes.USER:
-            case ApplicationCommandOptionTypes.ROLE:
-            case ApplicationCommandOptionTypes.MENTIONABLE:
-            case ApplicationCommandOptionTypes.ATTACHMENT: {
-                res = {
-                    type:        this.type,
-                    name:        this.name,
-                    description: this.description,
-                    required:    this.required
-                } as ApplicationCommandOptionsBoolean | ApplicationCommandOptionsUser | ApplicationCommandOptionsRole | ApplicationCommandOptionsMentionable | ApplicationCommandOptionsAttachment;
-                break;
-            }
-
-            case ApplicationCommandOptionTypes.CHANNEL: {
-                res = {
-                    type:         this.type,
-                    name:         this.name,
-                    description:  this.description,
-                    channelTypes: this.channelTypes,
-                    required:     this.required
-                } as ApplicationCommandOptionsChannel;
-                break;
-            }
-
-            default: {
-                return null as never;
-            }
-        }
-
-        return res as O;
+    addOptions(options: Array<CommandOption | ApplicationCommandOptions>): this {
+        for (const option of options) this.addOption(option);
+        return this;
     }
 
-    setAutocomplete(value = true) {
+    finalizeOption(): ApplicationCommandOptions {
+        const { description, name, type } = this;
+        switch (type) {
+            case ApplicationCommandOptionTypes.SUB_COMMAND: {
+                return { type, name, description, options: this.options as Array<ApplicationCommandOptionsWithValue> };
+            }
+            case ApplicationCommandOptionTypes.SUB_COMMAND_GROUP: {
+                return { type, name, description, options: this.options } as ApplicationCommandOptions;
+            }
+            case ApplicationCommandOptionTypes.STRING: {
+                return { type, name, description, autocomplete: this.autocomplete, choices: this.choices, minLength: this.min, maxLength: this.max, required: this.required } as ApplicationCommandOptions;
+            }
+            case ApplicationCommandOptionTypes.INTEGER:
+            case ApplicationCommandOptionTypes.NUMBER: {
+                return { type, name, description, autocomplete: this.autocomplete, choices: this.choices, minValue: this.min, maxValue: this.max, required: this.required } as ApplicationCommandOptions;
+            }
+            case ApplicationCommandOptionTypes.CHANNEL: {
+                return { type, name, description, channelTypes: this.channelTypes, required: this.required } as ApplicationCommandOptions;
+            }
+            default: {
+                return { type, name, description, required: this.required };
+            }
+        }
+    }
+
+    setAutocomplete(value = true): this {
         this.autocomplete = value;
         return this;
     }
 
-    setChannelTypes(types: Array<ChannelTypes>) {
+    setChannelTypes(types: Array<ChannelTypes>): this {
         this.channelTypes = types;
         return this;
     }
 
-    setChoices(choices: CommandOption<T>["choices"]) {
+    setChoices(choices: Array<ApplicationCommandOptionsChoice>): this {
         this.choices = choices;
         return this;
     }
 
-    setDescription(value: string) {
+    setDescription(value: string): this {
         this.description = value;
         return this;
     }
 
-    setMinMax(min?: number, max?: number) {
-        this.max = max;
+    setMinMax(min?: number, max?: number): this {
         this.min = min;
+        this.max = max;
         return this;
     }
 
-    setRequired(value = true) {
+    setRequired(value = true): this {
         this.required = value;
         return this;
     }

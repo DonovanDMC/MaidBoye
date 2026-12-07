@@ -1,43 +1,31 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { AutoModerationActionTypeDescriptions, AutoModerationTriggerTypeNames } from "../util/Names.js";
-import { type AnyTextableGuildChannel, Guild, User } from "oceanic.js";
-import { Strings } from "@uwu-codes/utils";
+import { Guild } from "oceanic.js";
+import { AutoModerationTriggerTypes } from "oceanic.js";
 
-export default new ClientEvent("autoModerationActionExecution", async function autoModerationActionExecutionEvent(guild, channel, user, options) {
-    if (!(guild instanceof Guild)) {
-        return;
-    }
-    const events = await LogEvent.getType(guild.id, LogEvents.AUTOMOD_ACTION_EXECUTION);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLog } from "../util/Logging.ts";
+import { automodAction } from "../util/LogInfo.ts";
+import { enumName } from "../util/Names.ts";
+import { truncateWords } from "../util/Strings.ts";
 
-    const rule = options.rule ?? guild.autoModerationRules.get(options.ruleID) ?? await guild.getAutoModerationRule(options.ruleID);
-    if (!(user instanceof User)) {
-        user = (await this.getUser(user.id))!;
-    }
-    channel = channel === null ? null : (await this.getGuildChannel(channel.id))!;
-    const embed = Util.makeEmbed(true)
-        .setTitle("Auto Moderation Action Executed")
-        .setColor(Colors.red)
-        .addField("Execution Info", [
-            `Action: ${AutoModerationActionTypeDescriptions[options.action.type](options.action)}`,
-            `Rule: **${rule.name}** (${rule.id})`,
-            `Trigger Type: **${AutoModerationTriggerTypeNames[options.ruleTriggerType]}**`,
-            `User: **${(user as User).tag}** (${user.id})`,
-            ...(channel ? [`Channel: **${(channel as AnyTextableGuildChannel).name}** (${channel.id})`] : [])
-        ].join("\n"), false)
-        .addField("Content", Strings.truncateWords(options.content, 1024), false)
-        .addField("Matched Content", Strings.truncateWords(options.matchedContent, 1024), false);
-
-    if (options.matchedKeyword !== null) {
-        embed.addField("Matched Keyword", options.matchedKeyword, false);
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("autoModerationActionExecution", async function autoModerationActionExecutionEvent(guild, channel, user, execution) {
+    if (!(guild instanceof Guild)) return;
+    await sendLog(this, guild.id, LogEvents.AUTOMOD_ACTION_EXECUTION, async () => {
+        const rule = execution.rule ?? guild.autoModerationRules.get(execution.ruleID) ?? await guild.getAutoModerationRule(execution.ruleID).catch(() => null);
+        const embed = makeEmbed(true).setTitle("Auto Moderation Action Executed").setColor(Colors.red)
+            .addField("Execution Info", [
+                `Action: ${automodAction(execution.action)}`,
+                `Rule: ${rule ? `**${rule.name}** (${rule.id})` : `**Unknown** (${execution.ruleID})`}`,
+                `Trigger Type: **${enumName(AutoModerationTriggerTypes, execution.ruleTriggerType)}**`,
+                `User: <@${user.id}> (${user.id})`,
+                ...(channel ? [`Channel: <#${channel.id}>`] : []),
+            ].join("\n"), false);
+        // empty without the message content intent, and fields can't be empty
+        if (execution.content) embed.addField("Content", truncateWords(execution.content, 1024), false);
+        if (execution.matchedContent) embed.addField("Matched Content", truncateWords(execution.matchedContent, 1024), false);
+        if (execution.matchedKeyword) embed.addField("Matched Keyword", execution.matchedKeyword, false);
+        return { embeds: embed.toJSON(true) };
+    });
 });

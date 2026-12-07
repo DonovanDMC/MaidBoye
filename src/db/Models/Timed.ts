@@ -1,9 +1,8 @@
-import GuildConfig from "./GuildConfig.js";
-import db from "../index.js";
-import type MaidBoye from "../../main.js";
-import Util from "../../util/Util.js";
-import assert from "node:assert";
+import GuildConfig from "./GuildConfig.ts";
+import { deleteRow, getRow, insertRow, updateRow } from "./Model.ts";
 
+import type MaidBoye from "../../Client.ts";
+import type { Guild, User } from "oceanic.js";
 
 export interface TimedData {
     created_at: Date;
@@ -12,85 +11,75 @@ export interface TimedData {
     id: string;
     renewed_at: Date | null;
     time: number;
-    type: number;
+    type: TimedType;
     updated_at: Date | null;
     user_id: string;
 }
-export type TimedCreationRequired = Pick<TimedData, "id" | "type" | "guild_id" | "user_id" | "time" | "expires_at">;
-export type TimedCreationIgnored = "created_at" | "updated_at";
-export type TimedUpdateIgnored = "id" | "created_at" | "updated_at";
-export type TimedCreationData = TimedCreationRequired & Partial<Omit<TimedData, keyof TimedCreationRequired | TimedCreationIgnored>>;
-export type TimedUpdateData = Partial<Omit<TimedData, TimedUpdateIgnored>>;
+export type TimedCreationData = Pick<TimedData, "id" | "type" | "guild_id" | "user_id" | "time" | "expires_at"> & Partial<Pick<TimedData, "renewed_at">>;
+export type TimedUpdateData = Partial<Omit<TimedData, "id" | "created_at" | "updated_at">>;
+
 export enum TimedType {
-    BAN  = 0,
-    MUTE = 1
+    BAN = 0,
+    MUTE = 1,
 }
 
 export default class Timed {
     static TABLE = "timed";
-    _data: TimedData;
-    createdAt: Date;
-    expiresAt: Date;
-    guildID: string;
+    createdAt!: Date;
+    expiresAt!: Date;
+    guildID!: string;
     id: string;
-    renewedAt: Date | null;
-    time: number;
-    type: TimedType;
-    updatedAt: Date | null;
-    userID: string;
+    renewedAt!: Date | null;
+    time!: number;
+    type!: TimedType;
+    updatedAt!: Date | null;
+    userID!: string;
     constructor(data: TimedData) {
-        assert(data && data.id, "invalid id found in Timed");
         this.id = data.id;
         this.load(data);
     }
 
-    static async create(data: TimedCreationData) {
+    static async create(data: TimedCreationData): Promise<Timed> {
         await GuildConfig.ensureExists(data.guild_id);
-        const res = await db.insert<string>(this.TABLE, data);
-        const createdObject = await this.get(res);
-        assert(createdObject !== null, "failed to create new Timed object");
-        return createdObject;
+        return new Timed((await insertRow<TimedData>(this.TABLE, data))!);
     }
 
-    static async delete(id: string) {
-        return db.delete(this.TABLE, id);
+    static async delete(id: string): Promise<boolean> {
+        return deleteRow(this.TABLE, id);
     }
 
-    static async get(id: string) {
-        const { rows: [res] } = await db.query<TimedData>(`SELECT * FROM ${this.TABLE} WHERE id = $1`, [id]);
-        return res ? new Timed(res) : null;
+    static async get(id: string): Promise<Timed | null> {
+        const row = await getRow<TimedData>(this.TABLE, id);
+        return row ? new Timed(row) : null;
     }
 
-    private load(data: TimedData) {
-        this._data     = data;
+    private load(data: TimedData): this {
         this.createdAt = data.created_at;
         this.expiresAt = data.expires_at;
-        this.guildID   = data.guild_id;
+        this.guildID = data.guild_id;
         this.renewedAt = data.renewed_at;
-        this.time      = data.time;
-        this.type      = data.type;
+        this.time = data.time;
+        this.type = data.type;
         this.updatedAt = data.updated_at;
-        this.userID    = data.user_id;
+        this.userID = data.user_id;
+        return this;
     }
 
-    async delete() {
+    async delete(): Promise<boolean> {
         return Timed.delete(this.id);
     }
 
-    async edit(data: TimedUpdateData) {
-        const res = await Util.genericEdit(Timed, this.id, Util.removeUndefinedKV(data));
-        if (res !== null) {
-            this.load(res);
-        }
-
-        return res !== null;
+    async edit(data: TimedUpdateData): Promise<boolean> {
+        const row = await updateRow<TimedData>(Timed.TABLE, this.id, data);
+        if (row !== null) this.load(row);
+        return row !== null;
     }
 
-    async getGuild(client: MaidBoye) {
+    getGuild(client: MaidBoye): Guild | undefined {
         return client.guilds.get(this.guildID);
     }
 
-    async getUser(client: MaidBoye) {
+    async getUser(client: MaidBoye): Promise<User | null> {
         return client.getUser(this.userID);
     }
 }

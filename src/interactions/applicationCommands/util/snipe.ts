@@ -1,59 +1,46 @@
-import Command, { ValidLocation } from "../../../util/cmd/Command.js";
-import db from "../../../db/index.js";
-import Util from "../../../util/Util.js";
-import type { Snipe } from "../../../util/@types/misc.js";
-import EncryptionHandler from "../../../util/handlers/EncryptionHandler.js";
-import { Strings } from "@uwu-codes/utils";
 import { ApplicationCommandOptionTypes, MessageFlags, TextableGuildChannelTypes } from "oceanic.js";
+
+import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import { discordTime } from "../../../util/Moderation.ts";
+import { quote, takeSnipe } from "../../../util/Snipes.ts";
+import { plural, truncateWords } from "../../../util/Strings.ts";
 
 export default new Command(import.meta.url, "snipe")
     .setDescription("Get the last deleted message in a channel")
-    .addOption(
-        new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel")
-            .setDescription("The channel to snipe from")
-            .setChannelTypes(TextableGuildChannelTypes)
-    )
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setDescription("The channel to snipe from").setChannelTypes(TextableGuildChannelTypes))
     .setOptionsParser(interaction => ({
-        channel: interaction.data.options.getChannelOption("channel")?.value || interaction.channelID
+        channel: interaction.data.options.getChannelOption("channel")?.value ?? interaction.channelID,
     }))
     .setValidLocation(ValidLocation.GUILD)
+    .setAck("none")
     .setGuildLookup(true)
     .setUserLookup(true)
-    .setExecutor(async function(interaction, { channel }, gConfig, uConfig) {
+    .setExecutor(async function (interaction, { channel }, gConfig, uConfig) {
         if (gConfig.settings.snipeDisabled) {
-            return interaction.reply({
-                content: "Snipes are disabled in this server.",
-                flags:   MessageFlags.EPHEMERAL
-            });
+            await interaction.reply({ content: "Snipes are disabled in this server.", flags: MessageFlags.EPHEMERAL });
+            return;
         }
         if (uConfig.preferences.disableSnipes) {
-            return interaction.reply({
-                content: "You have disabled sniping your messages, so you cannot snipe others messages.",
-                flags:   MessageFlags.EPHEMERAL
-            });
+            await interaction.reply({ content: "You have disabled sniping your messages, so you cannot snipe others messages.", flags: MessageFlags.EPHEMERAL });
+            return;
         }
-        const snipe = await db.redis.lpop(`snipe:delete:${channel}`);
-        if (snipe === null) {
-            return interaction.reply({
-                content: "H-hey! No snipes were found..",
-                flags:   MessageFlags.EPHEMERAL
-            });
+        const result = await takeSnipe(this, interaction, "delete", channel);
+        if (typeof result === "string") {
+            await interaction.reply({ content: result, flags: MessageFlags.EPHEMERAL });
+            return;
         }
-        const d = JSON.parse(EncryptionHandler.decrypt(snipe)) as Snipe;
-        const len = await db.redis.llen(`snipe:delete:${channel}`);
-        return interaction.reply({
-            embeds: Util.makeEmbed(true, interaction.user)
+        const { remaining, snipe } = result;
+        await interaction.reply({
+            embeds: makeEmbed(true, interaction.user)
                 .setTitle("Delete Snipe")
                 .setDescription([
-                    `From <@!${d.author}> - Deleted At ${Util.formatDiscordTime(d.time, "short-datetime", true)}`,
-                    `> ${Strings.truncateWords(d.content, 250, true)}`,
+                    `From <@${snipe.author}> - Deleted At ${discordTime(snipe.time, "f")}`,
+                    quote(truncateWords(snipe.content, 250)),
                     "",
-                    ...(d.ref === null ? [] : [
-                        `Replied Message - <@!${d.ref.author}>:`,
-                        `> ${Strings.truncateWords(d.ref.content, 100, true)} [[Jump](${d.ref.link})]`
-                    ])
+                    ...(snipe.ref === null ? [] : [`Replied Message - <@${snipe.ref.author}>:`, `${quote(truncateWords(snipe.ref.content, 100))} [[Jump](${snipe.ref.link})]`]),
                 ].join("\n"))
-                .setFooter(`UwU | ${len} Snipe${len === 1 ? "" : "s"} Remaining`)
-                .toJSON(true)
+                .setFooter(`UwU | ${remaining} ${plural("Snipe", remaining)} Remaining`)
+                .toJSON(true),
         });
     });

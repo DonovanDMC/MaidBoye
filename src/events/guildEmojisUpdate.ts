@@ -1,161 +1,39 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { AuditLogActionTypes, type EmbedOptions, Guild, Routes } from "oceanic.js";
+import { AuditLogActionTypes, type EmbedOptions, Guild, type GuildEmoji } from "oceanic.js";
 
-export default new ClientEvent("guildEmojisUpdate", async function guildEmojisUpdateEvent(guild, emojis, oldEmojis) {
-    if (oldEmojis === null) {
-        return;
-    }
-    const eventsCreate = await LogEvent.getType(guild.id, LogEvents.EMOJI_CREATE);
-    const eventsDelete = await LogEvent.getType(guild.id, LogEvents.EMOJI_DELETE);
-    const eventsUpdate = await LogEvent.getType(guild.id, LogEvents.EMOJI_UPDATE);
-    if (eventsCreate.length === 0 && eventsDelete.length === 0 && eventsUpdate.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { compareLists, sendLogList, UpdateLog } from "../util/Logging.ts";
+import { yesNo } from "../util/LogInfo.ts";
 
-    const addedEmojis = emojis.filter(e => !oldEmojis.some(oe => oe.id === e.id));
-    const removedEmojis = oldEmojis.filter(e => !emojis.some(oe => oe.id === e.id));
-    const updatedEmojis = emojis.filter(e => !addedEmojis.some(ae => ae.id === e.id) && JSON.stringify(e) !== JSON.stringify(oldEmojis.find(oe => oe.id === e.id)));
+const mention = (emoji: GuildEmoji): string => `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`;
 
-    if (eventsCreate.length !== 0 && addedEmojis.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const emoji of addedEmojis) {
-            embeds.push(Util.makeEmbed(true)
-                .setTitle("Emoji Created")
-                .setColor(Colors.green)
-                .addField("Emoji Info", [
-                    `Emoji: <${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-                    `Name: **${emoji.name}**`,
-                    `ID: **${emoji.id}**`,
-                    `Animated: **${emoji.animated ? "Yes" : "No"}**`,
-                    `Managed: **${emoji.managed ? "Yes" : "No"}**`,
-                    `Require Colons: **${emoji.requireColons ? "Yes" : "No"}**`,
-                    `Role Requirement: **${emoji.roles.length === 0 ? "No Requirements" : emoji.roles.map(r => `<@&${r}>`).join(", ")}**`
-                ].join("\n"), false)
-                .setImage(`${Routes.CDN_URL}${Routes.CUSTOM_EMOJI(emoji.id)}`)
-                .toJSON()
-            );
-        }
+function info(title: string, color: number, emoji: GuildEmoji): Array<EmbedOptions> {
+    return [makeEmbed(true).setTitle(title).setColor(color)
+        .addField("Emoji Info", [
+            `Emoji: ${mention(emoji)}`,
+            `Name: **${emoji.name}**`,
+            `ID: **${emoji.id}**`,
+            `Animated: **${yesNo(emoji.animated)}**`,
+            `Managed: **${yesNo(emoji.managed)}**`,
+            `Role Requirement: ${emoji.roles.length !== 0 ? emoji.roles.map(role => `<@&${role}>`).join(", ") : "**No Requirements**"}`,
+        ].join("\n"), false)
+        .setImage(`https://cdn.discordapp.com/emojis/${emoji.id}.${emoji.animated ? "gif" : "png"}`)
+        .toJSON()];
+}
 
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const ids = new Set(addedEmojis.map(e => e.id));
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.EMOJI_CREATE, e => e.targetID !== null && ids.has(e.targetID));
-            if (entry?.user && entry.isRecent) {
-                const embed = Util.makeEmbed(true)
-                    .setTitle("Emoji Created: Blame")
-                    .setColor(Colors.gold)
-                    .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                embeds.push(embed.toJSON());
-            }
-        }
-
-        for (const log of eventsCreate) {
-            await log.execute(this, { embeds });
-        }
-    }
-
-    if (eventsDelete.length !== 0 && removedEmojis.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const emoji of removedEmojis) {
-            embeds.push(Util.makeEmbed(true)
-                .setTitle("Emoji Deleted")
-                .setColor(Colors.red)
-                .addField("Emoji Info", [
-                    `Emoji: <${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-                    `Name: **${emoji.name}**`,
-                    `ID: **${emoji.id}**`,
-                    `Animated: **${emoji.animated ? "Yes" : "No"}**`,
-                    `Managed: **${emoji.managed ? "Yes" : "No"}**`,
-                    `Require Colons: **${emoji.requireColons ? "Yes" : "No"}**`,
-                    `Role Requirement: **${emoji.roles.length === 0 ? "No Requirements" : emoji.roles.map(r => `<@&${r}>`).join(", ")}**`
-                ].join("\n"), false)
-                .toJSON()
-            );
-        }
-
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const ids = new Set(removedEmojis.map(e => e.id));
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.EMOJI_DELETE, e => e.targetID !== null && ids.has(e.targetID));
-            if (entry?.user && entry.isRecent) {
-                const embed = Util.makeEmbed(true)
-                    .setTitle("Emoji Deleted: Blame")
-                    .setColor(Colors.gold)
-                    .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                embeds.push(embed.toJSON());
-            }
-        }
-        for (const log of eventsDelete) {
-            await log.execute(this, { embeds });
-        }
-    }
-
-    if (eventsUpdate.length !== 0 && updatedEmojis.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const emoji of removedEmojis) {
-            const old = oldEmojis.find(e => e.id === emoji.id)!;
-            if (emoji.name !== old.name) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Emoji Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Emoji: <${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-                        "This emoji's name was updated."
-
-                    ])
-                    .addField("Old Name", old.name, true)
-                    .addField("New Name", emoji.name, true)
-                    .toJSON()
-                );
-            }
-
-            const addedRoles = emoji.roles.filter(r => !old.roles.includes(r)).map(r => (guild instanceof Guild && guild.roles.get(r)?.name) || r);
-            const removedRoles = old.roles.filter(r => !emoji.roles.includes(r)).map(r => (guild instanceof Guild && guild.roles.get(r)?.name) || r);
-            if (addedRoles.length !== 0 || removedRoles.length !== 0) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Emoji Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Emoji: <${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`,
-                        "This emoji's role requirements were updated.",
-                        "",
-                        "```diff",
-                        ...addedRoles.map(r => `+ ${r}`),
-                        ...removedRoles.map(r => `- ${r}`),
-                        "```"
-                    ])
-                    .toJSON()
-                );
-            }
-        }
-        if (embeds.length === 0) {
-            return;
-        }
-
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const ids = new Set(updatedEmojis.map(e => e.id));
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.EMOJI_UPDATE, e => e.targetID !== null && ids.has(e.targetID));
-            if (entry?.user && entry.isRecent) {
-                const embed = Util.makeEmbed(true)
-                    .setTitle("Emoji Updated: Blame")
-                    .setColor(Colors.gold)
-                    .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                embeds.push(embed.toJSON());
-            }
-        }
-
-        for (const log of eventsUpdate) {
-            await log.execute(this, { embeds });
-        }
-    }
+export default defineEvent("guildEmojisUpdate", async function guildEmojisUpdateEvent(guild, emojis, oldEmojis) {
+    if (oldEmojis === null) return;
+    const { added, removed, updated } = compareLists(emojis, oldEmojis);
+    await sendLogList(this, guild, LogEvents.EMOJI_CREATE, added, emoji => info("Emoji Created", Colors.green, emoji), "Emoji Created: Blame", AuditLogActionTypes.EMOJI_CREATE);
+    await sendLogList(this, guild, LogEvents.EMOJI_DELETE, removed, emoji => info("Emoji Deleted", Colors.red, emoji), "Emoji Deleted: Blame", AuditLogActionTypes.EMOJI_DELETE);
+    const roleName = (id: string): string => (guild instanceof Guild ? guild.roles.get(id)?.name : undefined) ?? id;
+    await sendLogList(this, guild, LogEvents.EMOJI_UPDATE, updated.map(([emoji, old]) => ({ id: emoji.id, emoji, old })), ({ emoji, old }) => {
+        const log = new UpdateLog("Emoji Updated", "emoji", `Emoji: ${mention(emoji)}`);
+        log.change("name", old.name, emoji.name, true);
+        const now = emoji.roles, before = old.roles;
+        log.diff("This emoji's role requirements were updated.", now.filter(role => !before.includes(role)).map(roleName), before.filter(role => !now.includes(role)).map(roleName));
+        return log.embeds;
+    }, "Emoji Updated: Blame", AuditLogActionTypes.EMOJI_UPDATE);
 });

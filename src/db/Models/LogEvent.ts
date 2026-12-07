@@ -1,19 +1,13 @@
-import GuildConfig from "./GuildConfig.js";
-import db, { type CountResult } from "../index.js";
-import type MaidBoye from "../../main.js";
-import WebhookFailureHandler from "../../util/handlers/LoggingWebhookFailureHandler.js";
-import Util from "../../util/Util.js";
-import {
-    type ApplicationCommandOptionsChoice,
-    type ApplicationCommandOptionTypes,
-    DiscordRESTError,
-    type ExecuteWebhookOptions,
-    JSONErrorCodes
-} from "oceanic.js";
-import chunk from "chunk";
-import assert from "node:assert";
-import { randomUUID } from "node:crypto";
+import { type ExecuteWebhookOptions } from "oceanic.js";
 
+import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
+import { readableConstant } from "../../util/Strings.ts";
+import DB from "../DB.ts";
+
+import GuildConfig from "./GuildConfig.ts";
+import { deleteRow, getRow, insertRow } from "./Model.ts";
+
+import type MaidBoye from "../../Client.ts";
 
 export interface LogEventData {
     channel_id: string;
@@ -21,180 +15,166 @@ export interface LogEventData {
     event: LogEvents;
     guild_id: string;
     id: string;
-    updated_at: Date;
+    updated_at: Date | null;
     webhook_id: string;
     webhook_token: string;
 }
-export type LogEventCreationRequired = Pick<LogEventData, "event" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id">;
-export type LogEventCreationIgnored = "id" | "created_at" | "updated_at";
-export type LogEventUpdateIgnored = "id" | "created_at" | "updated_at" | "event" | "guild_id";
-export type LogEventCreationData = LogEventCreationRequired & Partial<Omit<LogEventData, keyof LogEventCreationRequired | LogEventCreationIgnored>>;
-export type LogEventUpdateData = Partial<Omit<LogEventData, LogEventUpdateIgnored>>;
+export type LogEventCreationData = Pick<LogEventData, "event" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id">;
+
 export enum LogEvents {
-    ALL                         = 0,
-    AUTOMOD_ACTION_EXECUTION    = 1,
-    AUTOMOD_RULE_CREATE         = 2,
-    AUTOMOD_RULE_DELETE         = 3,
-    AUTOMOD_RULE_UPDATE         = 4,
-    BAN_ADD                     = 5,
-    BAN_REMOVE                  = 6,
-    CHANNEL_CREATE              = 7,
-    CHANNEL_DELETE              = 8,
-    CHANNEL_UPDATE              = 9,
-    EMOJI_CREATE                = 10,
-    EMOJI_DELETE                = 11,
-    EMOJI_UPDATE                = 12,
-    GUILD_UPDATE                = 13,
-    INTEGRATION_CREATE          = 14,
-    INTEGRATION_DELETE          = 15,
-    INTEGRATION_UPDATE          = 16,
-    INVITE_CREATE               = 17,
-    INVITE_DELETE               = 18,
-    MEMBER_ADD                  = 19,
-    MEMBER_KICK                 = 20,
-    MEMBER_REMOVE               = 21,
-    MEMBER_UPDATE               = 22,
-    MESSAGE_DELETE              = 23,
-    MESSAGE_DELETE_BULK         = 24,
-    MESSAGE_UPDATE              = 25,
-    ROLE_CREATE                 = 26,
-    ROLE_DELETE                 = 27,
-    ROLE_UPDATE                 = 28,
-    SCHEDULED_EVENT_CREATE      = 29,
-    SCHEDULED_EVENT_DELETE      = 30,
-    SCHEDULED_EVENT_UPDATE      = 31,
-    SCHEDULED_EVENT_USER_ADD    = 32,
+    ALL = 0,
+    AUTOMOD_ACTION_EXECUTION = 1,
+    AUTOMOD_RULE_CREATE = 2,
+    AUTOMOD_RULE_DELETE = 3,
+    AUTOMOD_RULE_UPDATE = 4,
+    BAN_ADD = 5,
+    BAN_REMOVE = 6,
+    CHANNEL_CREATE = 7,
+    CHANNEL_DELETE = 8,
+    CHANNEL_UPDATE = 9,
+    EMOJI_CREATE = 10,
+    EMOJI_DELETE = 11,
+    EMOJI_UPDATE = 12,
+    GUILD_UPDATE = 13,
+    INTEGRATION_CREATE = 14,
+    INTEGRATION_DELETE = 15,
+    INTEGRATION_UPDATE = 16,
+    INVITE_CREATE = 17,
+    INVITE_DELETE = 18,
+    MEMBER_ADD = 19,
+    MEMBER_KICK = 20,
+    MEMBER_REMOVE = 21,
+    MEMBER_UPDATE = 22,
+    MESSAGE_DELETE = 23,
+    MESSAGE_DELETE_BULK = 24,
+    MESSAGE_UPDATE = 25,
+    ROLE_CREATE = 26,
+    ROLE_DELETE = 27,
+    ROLE_UPDATE = 28,
+    SCHEDULED_EVENT_CREATE = 29,
+    SCHEDULED_EVENT_DELETE = 30,
+    SCHEDULED_EVENT_UPDATE = 31,
+    SCHEDULED_EVENT_USER_ADD = 32,
     SCHEDULED_EVENT_USER_REMOVE = 33,
-    STAGE_INSTANCE_CREATE       = 34,
-    STAGE_INSTANCE_DELETE       = 35,
-    STAGE_INSTANCE_UPDATE       = 36,
-    STICKER_CREATE              = 37,
-    STICKER_DELETE              = 38,
-    STICKER_UPDATE              = 39,
-    THREAD_CREATE               = 40,
-    THREAD_DELETE               = 41,
-    THREAD_MEMBER_ADD           = 42,
-    THREAD_MEMBER_REMOVE        = 43,
-    THREAD_UPDATE               = 44,
-    USER_UPDATE                 = 45,
-    VOICE_JOIN                  = 46,
-    VOICE_LEAVE                 = 47,
-    VOICE_STATE_UPDATE          = 48,
-    INVITE_TRACKING             = 49,
+    STAGE_INSTANCE_CREATE = 34,
+    STAGE_INSTANCE_DELETE = 35,
+    STAGE_INSTANCE_UPDATE = 36,
+    STICKER_CREATE = 37,
+    STICKER_DELETE = 38,
+    STICKER_UPDATE = 39,
+    THREAD_CREATE = 40,
+    THREAD_DELETE = 41,
+    THREAD_MEMBER_ADD = 42,
+    THREAD_MEMBER_REMOVE = 43,
+    THREAD_UPDATE = 44,
+    USER_UPDATE = 45,
+    VOICE_JOIN = 46,
+    VOICE_LEAVE = 47,
+    VOICE_STATE_UPDATE = 48,
+    INVITE_TRACKING = 49,
 }
 export const LogEventsTotal = Object.keys(LogEvents).length / 2;
 export const LogEventsAllValue = LogEventsTotal - 1;
 
 export const LogCategories = {
-    AUTOMOD:          [LogEvents.AUTOMOD_ACTION_EXECUTION, LogEvents.AUTOMOD_RULE_CREATE, LogEvents.AUTOMOD_RULE_DELETE, LogEvents.AUTOMOD_RULE_UPDATE],
-    BANS:             [LogEvents.BAN_ADD, LogEvents.BAN_REMOVE],
-    CHANNELS:         [LogEvents.CHANNEL_CREATE, LogEvents.CHANNEL_DELETE, LogEvents.CHANNEL_UPDATE],
-    EMOJIS:           [LogEvents.EMOJI_CREATE, LogEvents.EMOJI_DELETE, LogEvents.EMOJI_UPDATE],
-    INTEGRATIONS:     [LogEvents.INTEGRATION_CREATE, LogEvents.INTEGRATION_DELETE, LogEvents.INTEGRATION_UPDATE],
-    INVITES:          [LogEvents.INVITE_CREATE, LogEvents.INVITE_DELETE, LogEvents.INVITE_TRACKING],
-    MEMBERS:          [LogEvents.MEMBER_ADD, LogEvents.MEMBER_REMOVE, LogEvents.MEMBER_KICK, LogEvents.MEMBER_UPDATE],
-    MESSAGES:         [LogEvents.MESSAGE_DELETE, LogEvents.MESSAGE_DELETE_BULK, LogEvents.MESSAGE_UPDATE],
-    MISC:             [LogEvents.ALL, LogEvents.GUILD_UPDATE, LogEvents.USER_UPDATE],
-    ROLES:            [LogEvents.ROLE_CREATE, LogEvents.ROLE_DELETE, LogEvents.ROLE_UPDATE],
+    AUTOMOD: [LogEvents.AUTOMOD_ACTION_EXECUTION, LogEvents.AUTOMOD_RULE_CREATE, LogEvents.AUTOMOD_RULE_DELETE, LogEvents.AUTOMOD_RULE_UPDATE],
+    BANS: [LogEvents.BAN_ADD, LogEvents.BAN_REMOVE],
+    CHANNELS: [LogEvents.CHANNEL_CREATE, LogEvents.CHANNEL_DELETE, LogEvents.CHANNEL_UPDATE],
+    EMOJIS: [LogEvents.EMOJI_CREATE, LogEvents.EMOJI_DELETE, LogEvents.EMOJI_UPDATE],
+    INTEGRATIONS: [LogEvents.INTEGRATION_CREATE, LogEvents.INTEGRATION_DELETE, LogEvents.INTEGRATION_UPDATE],
+    INVITES: [LogEvents.INVITE_CREATE, LogEvents.INVITE_DELETE, LogEvents.INVITE_TRACKING],
+    MEMBERS: [LogEvents.MEMBER_ADD, LogEvents.MEMBER_REMOVE, LogEvents.MEMBER_KICK, LogEvents.MEMBER_UPDATE],
+    MESSAGES: [LogEvents.MESSAGE_DELETE, LogEvents.MESSAGE_DELETE_BULK, LogEvents.MESSAGE_UPDATE],
+    MISC: [LogEvents.ALL, LogEvents.GUILD_UPDATE, LogEvents.USER_UPDATE],
+    ROLES: [LogEvents.ROLE_CREATE, LogEvents.ROLE_DELETE, LogEvents.ROLE_UPDATE],
     SCHEDULED_EVENTS: [LogEvents.SCHEDULED_EVENT_CREATE, LogEvents.SCHEDULED_EVENT_DELETE, LogEvents.SCHEDULED_EVENT_UPDATE, LogEvents.SCHEDULED_EVENT_USER_ADD, LogEvents.SCHEDULED_EVENT_USER_REMOVE],
-    STAGE_INSTANCES:  [LogEvents.STAGE_INSTANCE_CREATE, LogEvents.STAGE_INSTANCE_DELETE, LogEvents.STAGE_INSTANCE_UPDATE],
-    STICKERS:         [LogEvents.STICKER_CREATE, LogEvents.STICKER_DELETE, LogEvents.STICKER_UPDATE],
-    THREADS:          [LogEvents.THREAD_CREATE, LogEvents.THREAD_DELETE, LogEvents.THREAD_UPDATE, LogEvents.THREAD_MEMBER_ADD, LogEvents.THREAD_MEMBER_REMOVE],
-    VOICE:            [LogEvents.VOICE_JOIN, LogEvents.VOICE_LEAVE, LogEvents.VOICE_STATE_UPDATE]
+    STAGE_INSTANCES: [LogEvents.STAGE_INSTANCE_CREATE, LogEvents.STAGE_INSTANCE_DELETE, LogEvents.STAGE_INSTANCE_UPDATE],
+    STICKERS: [LogEvents.STICKER_CREATE, LogEvents.STICKER_DELETE, LogEvents.STICKER_UPDATE],
+    THREADS: [LogEvents.THREAD_CREATE, LogEvents.THREAD_DELETE, LogEvents.THREAD_UPDATE, LogEvents.THREAD_MEMBER_ADD, LogEvents.THREAD_MEMBER_REMOVE],
+    VOICE: [LogEvents.VOICE_JOIN, LogEvents.VOICE_LEAVE, LogEvents.VOICE_STATE_UPDATE],
 };
+export const LogCategoriesChoices = Object.keys(LogCategories).map(category => ({ name: readableConstant(category), value: category }));
 
-export const LogCategoriesChoices: Array<ApplicationCommandOptionsChoice<ApplicationCommandOptionTypes.STRING>> = Object.keys(LogCategories).map(category => ({
-    name:  Util.readableConstant(category),
-    value: category
-}));
+export const LoggingFailures = new WebhookFailures<LogEvent>({
+    name: "LoggingWebhookFailures",
+    title: "Logging Disabled",
+    total: 5,
+    window: 6 * 60 * 60 * 1000,
+    describe: (log): string => `Logging of the event "${readableConstant(LogEvents[log.event])}"`,
+    disable: async (log): Promise<boolean> => log.delete(),
+});
 
 export default class LogEvent {
     static MAX_EVENTS = 100;
     static MAX_EVENTS_PER_TYPE = 5;
     static TABLE = "logevents";
-    _data: LogEventData;
     channelID: string;
     createdAt: Date;
     event: LogEvents;
     guildID: string;
     id: string;
-    updatedAt: Date;
-    webhook: {
-        id: string;
-        token: string;
-    };
+    updatedAt: Date | null;
+    webhook: { id: string; token: string };
     constructor(data: LogEventData) {
-        assert(data && data.id, "invalid id found in LogEvent");
         this.id = data.id;
-        this.load(data);
-    }
-
-    static async create(data: LogEventCreationData) {
-        await GuildConfig.ensureExists(data.guild_id);
-        const res = await db.insert<string>(this.TABLE, { ...data, id: randomUUID() });
-        const createdObject = await this.get(res);
-        assert(createdObject !== null, "failed to create new LogEvent object");
-        return createdObject;
-    }
-
-    static async delete(id: string) {
-        return db.delete(this.TABLE, id);
-    }
-
-    static async get(id: string) {
-        const { rows: [res] } = await db.query<LogEventData>(`SELECT * FROM ${this.TABLE} WHERE id = $1`, [id]);
-        return res ? new LogEvent(res) : null;
-    }
-
-    static async getAll(guild: string) {
-        const { rows } = await db.query<LogEventData>(`SELECT * FROM ${this.TABLE} WHERE guild_id = $1`, [guild]);
-        return rows.map(row => new LogEvent(row));
-    }
-
-    static async getCount(guild: string, type?: LogEvents) {
-        const { rows: [{ count: rawCount }] } = await db.query<CountResult>(`SELECT COUNT(*) FROM ${this.TABLE} WHERE guild_id = $1${type === undefined ? "" :  " AND event = $2"}`, type === undefined ? [guild] : [guild, type]);
-        let count = Number(rawCount);
-        if (type === undefined) {
-            const all = await this.getCount(guild, LogEvents.ALL);
-            count += (LogEventsAllValue - 1) * all;
-        }
-        return count;
-    }
-
-    static async getType(guild: string, type: LogEvents) {
-        const { rows } = await db.query<LogEventData>(`SELECT * FROM ${this.TABLE} WHERE guild_id = $1 AND (event = $2 OR event = $3)`, [guild, type, LogEvents.ALL]);
-        return rows.map(row => new LogEvent(row));
-    }
-
-    private load(data: LogEventData) {
-        this._data       = data;
         this.channelID = data.channel_id;
         this.createdAt = data.created_at;
-        this.event     = data.event;
-        this.guildID   = data.guild_id;
+        this.event = data.event;
+        this.guildID = data.guild_id;
         this.updatedAt = data.updated_at;
-        this.webhook   = {
-            id:    data.webhook_id,
-            token: data.webhook_token
-        };
+        this.webhook = { id: data.webhook_id, token: data.webhook_token };
     }
 
-    async delete() {
+    static async create(data: LogEventCreationData): Promise<LogEvent> {
+        await GuildConfig.ensureExists(data.guild_id);
+        return new LogEvent((await insertRow<LogEventData>(this.TABLE, { ...data, id: crypto.randomUUID() }))!);
+    }
+
+    static async delete(id: string): Promise<boolean> {
+        return deleteRow(this.TABLE, id);
+    }
+
+    static async get(id: string): Promise<LogEvent | null> {
+        const row = await getRow<LogEventData>(this.TABLE, id);
+        return row ? new LogEvent(row) : null;
+    }
+
+    static async getAll(guild: string): Promise<Array<LogEvent>> {
+        const rows = await DB<Array<LogEventData>>`SELECT * FROM logevents WHERE guild_id = ${guild}`;
+        return rows.map(row => new LogEvent(row));
+    }
+
+    static async getCount(guild: string, type?: LogEvents): Promise<number> {
+        const [{ count }] = type === undefined
+            ? await DB<[{ count: string }]>`SELECT COUNT(*) FROM logevents WHERE guild_id = ${guild}`
+            : await DB<[{ count: string }]>`SELECT COUNT(*) FROM logevents WHERE guild_id = ${guild} AND event = ${type}`;
+        if (type !== undefined) return Number(count);
+        return Number(count) + (LogEventsAllValue - 1) * await this.getCount(guild, LogEvents.ALL);
+    }
+
+    static async getForGuild(guild: string, id: string): Promise<LogEvent | null> {
+        const entry = await this.get(id);
+        return entry?.guildID === guild ? entry : null;
+    }
+
+    static async getType(guild: string, type: LogEvents): Promise<Array<LogEvent>> {
+        const rows = await DB<Array<LogEventData>>`SELECT * FROM logevents WHERE guild_id = ${guild} AND (event = ${type} OR event = ${LogEvents.ALL})`;
+        return rows.map(row => new LogEvent(row));
+    }
+
+    async delete(): Promise<boolean> {
         return LogEvent.delete(this.id);
     }
 
-    async execute(client: MaidBoye, options: ExecuteWebhookOptions) {
+    async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<void> {
+        if (options.embeds && options.embeds.length > 10) {
+            for (let i = 0; i < options.embeds.length; i += 10) await this.execute(client, { ...options, embeds: options.embeds.slice(i, i + 10) });
+            return;
+        }
         try {
-            if (options.embeds && options.embeds.length > 10) {
-                const parts = chunk(options.embeds, 10);
-                for (const part of parts) {
-                    await this.execute(client, { ...options, embeds: part });
-                }
-                return;
-            }
             await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, options);
         } catch (err) {
-            await WebhookFailureHandler.tick(this, err instanceof DiscordRESTError && (err.code === JSONErrorCodes.UNKNOWN_WEBHOOK || err.code === JSONErrorCodes.INVALID_WEBHOOK_TOKEN));
+            await LoggingFailures.tick(client, this, isGone(err));
         }
     }
 }

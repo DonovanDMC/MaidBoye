@@ -1,201 +1,85 @@
-/* eslint-disable @typescript-eslint/no-var-requires */
-import type Category from "./Category.js";
-import type Command from "./Command.js";
-import type { CommandExport }  from "./Command.js";
-import type { MessageCommand, UserCommand } from "./OtherCommand.js";
-import Debug from "../Debug.js";
-import Util from "../Util.js";
-import Config from "../../config/index.js";
-import Logger from "@uwu-codes/logger";
-import { Strings, Timer } from "@uwu-codes/utils";
-import { readdir } from "node:fs/promises";
+import { ApplicationCommandTypes } from "oceanic.js";
 
-export type CommandTypes = "default" | "user" | "message";
+import { debug, getLogger } from "../Logger.ts";
+import { plural } from "../Strings.ts";
+import { elapsed, now } from "../Time.ts";
+
+import Category from "./Category.ts";
+import Command, { type AnyCommand, type CommandExport } from "./Command.ts";
+
+import type { MessageCommand, UserCommand } from "./Command.ts";
+
+const COMMANDS_DIR = new URL("../../interactions/applicationCommands", import.meta.url).pathname;
+type CommandType = ApplicationCommandTypes.CHAT_INPUT | ApplicationCommandTypes.USER | ApplicationCommandTypes.MESSAGE;
+
+function typeOf(cmd: AnyCommand): CommandType {
+    return cmd instanceof Command ? ApplicationCommandTypes.CHAT_INPUT : cmd.type as CommandType;
+}
+
 export default class CommandHandler {
-    // optimization, traversing an array is slow
-    private static categoryMap = new Map<string, Category>();
-    private static commandMap = new Map<string, Command>();
-    private static messageCommandMap = new Map<string, MessageCommand>();
-    private static userCommandMap = new Map<string, UserCommand>();
-    static categories = [] as Array<Category>;
-    static get commands() {
-        return this.categories.reduce<Array<Command>>((a,b) => a.concat(b.commands), []);
-    }
-    static get messageCommands() {
-        return this.categories.reduce<Array<MessageCommand>>((a,b) => a.concat(b.messageCommands), []);
-    }
-    static get userCommands() {
-        return this.categories.reduce<Array<UserCommand>>((a,b) => a.concat(b.userCommands), []);
+    private static byName = new Map<CommandType, Map<string, AnyCommand>>([
+        [ApplicationCommandTypes.CHAT_INPUT, new Map()],
+        [ApplicationCommandTypes.USER, new Map()],
+        [ApplicationCommandTypes.MESSAGE, new Map()],
+    ]);
+
+    static categories: Array<Category> = [];
+
+    static get all(): Array<AnyCommand> {
+        return this.categories.flatMap(cat => cat.commands);
     }
 
-    static checkDuplicate(name: string): [true, string, Command | UserCommand | MessageCommand] | [false, null, null] {
-        const dupCommand = this.commands.find(cmd => cmd.name === name);
-        if (dupCommand) {
-            return [true, name, dupCommand];
-        }
-        const dupUserCommand = this.userCommands.find(cmd => cmd.name === name);
-        if (dupUserCommand) {
-            return [true, name, dupUserCommand];
-        }
-        const dupMessageCommand = this.messageCommands.find(cmd => cmd.name === name);
-        if (dupMessageCommand) {
-            return [true, name, dupMessageCommand];
-        }
-
-        return [false, null, null];
+    static getCategory(name: string): Category | null {
+        return this.categories.find(cat => cat.name.toLowerCase() === name.toLowerCase()) ?? null;
     }
 
-    static getCategory(name: string) {
-        return this.categoryMap.get(name.toLowerCase()) ?? null;
+    static getCommand(type: ApplicationCommandTypes.CHAT_INPUT, name: string): Command | null;
+    static getCommand(type: ApplicationCommandTypes.USER, name: string): UserCommand | null;
+    static getCommand(type: ApplicationCommandTypes.MESSAGE, name: string): MessageCommand | null;
+    static getCommand(type: CommandType, name: string): AnyCommand | null;
+    static getCommand(type: CommandType, name: string): AnyCommand | null {
+        return this.byName.get(type)!.get(name) ?? null;
     }
 
-    static getCommand(type: "default", name: string): Command | null;
-    static getCommand(type: "user", name: string): UserCommand | null;
-    static getCommand(type: "message", name: string): MessageCommand | null;
-    static getCommand(type: CommandTypes, name: string) {
-        switch (type) {
-            case "default": { return this.commandMap.get(name) ?? null;
-            }
-            case "user": { return this.userCommandMap.get(name) ?? null;
-            }
-            case "message": { return this.messageCommandMap.get(name) ?? null;
-            }
+    static async load(dir = COMMANDS_DIR): Promise<void> {
+        const start = now();
+        const indexes = [...new Bun.Glob("*/index.ts").scanSync({ cwd: dir, absolute: true })].sort();
+        for (const index of indexes) {
+            const { default: category } = await import(index) as { default: Category };
+            if (!(category instanceof Category)) throw new TypeError(`${index} doesn't export a Category`);
+            this.registerCategory(category);
+            for (const cmd of category.generic) this.registerCommand(category, cmd);
+            const files = [...new Bun.Glob("*.ts").scanSync({ cwd: category.dir, absolute: true })].filter(file => file !== index).sort();
+            for (const file of files) await this.loadFile(category, file);
+            debug("commands:load", `Loaded ${category.commands.length} ${plural("command", category.commands.length)} into the category ${category.name}`);
         }
+        getLogger("CommandHandler").info(`Loaded ${this.categories.length} categories with ${this.all.length} commands in ${elapsed(start)}`);
     }
 
-    static async load(whitelistCategories: Array<string> = []) {
-        let skippedCategories = 0;
-        const start = Timer.getTime();
-        if (!await Util.exists(Config.commandsDirectory)) {
-            throw new Error(`Commands directory "${Config.commandsDirectory}" does not exist.`);
-        }
-        const loadWhitelist: Array<string> | null = null;
-        const categories = (await readdir(Config.commandsDirectory)).map(cmd => `${Config.commandsDirectory}/${cmd}`);
-        for (const category of categories) {
-            if (whitelistCategories.length !== 0 && whitelistCategories.every(c => !category.endsWith(c))) {
-                skippedCategories++;
-                Logger.getLogger("CommandHandler").debug(`Skipping category "${category.split("/").pop()!}"`);
-                continue;
-            }
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-            if (Config.isDevelopment && (Array.isArray(loadWhitelist) && !(loadWhitelist as Array<string>).includes(category.split("/").at(-1)!))) {
-                continue;
-            }
-            const { default: cat } = (await import(`${category}/index.js`)) as { default: Category; };
-            const c = CommandHandler.registerCategory(cat);
-            await c.registerGeneric();
-            await CommandHandler.loadCategoryCommands(cat.name, cat.dir);
-        }
-        const end = Timer.getTime();
-        Logger.getLogger("CommandManager").debug(`Loaded ${CommandHandler.categories.length} categories (skipped: ${skippedCategories}) with ${CommandHandler.commands.length} commands in ${Timer.calc(start, end, 3, false)}`);
-    }
-
-    static async loadCategoryCommands(name: string, dir: string) {
-        const cat = this.getCategory(name);
-        if (!cat) {
-            throw new Error(`Invalid category "${name}" provided in CommandHandler#loadCategoryCommands(${name}, ${dir})`);
-        }
-        let i = 0;
-        for (const file of (await readdir(dir)).filter(v => !v.startsWith("index."))) {
-            await this.registerExports(name, `${dir}/${file}`);
-            i++;
-        }
-        Logger.getLogger("CommandHandler").debug(`Loaded ${i} ${Strings.plural("command", i)} into the category ${name} (dir: ${dir})`);
-        return cat;
-    }
-
-    static registerCategory(cat: Category) {
-        const dup = this.categories.find(c => c.name.toLowerCase() === cat.name.toLowerCase());
-        if (dup) {
-            throw new Error(`Duplicate category name "${cat.name.toLowerCase()}" (${dup.dir})`);
-        }
-        Logger.getLogger("CommandHandler").info(`Registered the category "${cat.name}" (${cat.dir})`);
-        this.categories.push(cat);
-        this.categoryMap.set(cat.name, cat);
-        return cat;
-    }
-
-    static async registerCommand(category: Category, file: string, command?: Command, userCommand?: UserCommand, messageCommand?: MessageCommand) {
-        if (command) {
-            const [dup, dupName, dupCmd] = this.checkDuplicate(command.name);
-            if (dup) {
-                throw new Error(`Duplicate application command name "${dupName}" for file "${file}" (dup: ${dupCmd.file}, type: interaction)`);
-            }
-            command.category = category.name;
-            category.commands.push(command);
-            this.commandMap.set(command.name, command);
-            Debug("commands:register", `Registered the interaction command "${command.name}" (${file})`);
-        }
-
-        if (userCommand) {
-            const [dup, dupName, dupCmd] = this.checkDuplicate(userCommand.name);
-            if (dup) {
-                throw new Error(`Duplicate application command name "${dupName}" for file "${file}" (dup: ${dupCmd.file}, type: user)`);
-            }
-            userCommand.category = category.name;
-            category.userCommands.push(userCommand);
-            this.userCommandMap.set(userCommand.name, userCommand);
-            Debug("commands:register", `Registered the user command "${userCommand.name}" (${file})`);
-        }
-
-        if (messageCommand) {
-            const [dup, dupName, dupCmd] = this.checkDuplicate(messageCommand.name);
-            if (dup) {
-                throw new Error(`Duplicate application command name "${dupName}" for file "${file}" (dup: ${dupCmd.file}, type: message)`);
-            }
-            messageCommand.category = category.name;
-            category.messageCommands.push(messageCommand);
-            this.messageCommandMap.set(messageCommand.name, messageCommand);
-            Debug("commands:register", `Registered the message command "${messageCommand.name}" (${file})`);
-        }
-    }
-
-    static async registerExports(category: string, file: string) {
-        const cat = this.getCategory(category);
-        if (!cat) {
-            throw new Error(`Invalid category (${category}) provided for file "${file}"`);
-        }
-        const { default: command, userCommand, messageCommand } = await import(file) as CommandExport;
-
-        if (!command && !userCommand && !messageCommand) {
-            Logger.getLogger("CommandHandler").warn(`File "${file}" does not export any standard command-like objects.`);
+    static async loadFile(category: Category, file: string): Promise<void> {
+        const exports = await import(file) as CommandExport;
+        const commands = [exports.default, exports.userCommand, exports.messageCommand].filter(cmd => cmd !== undefined);
+        if (commands.length === 0) {
+            getLogger("CommandHandler").warn(`${file} doesn't export any commands`);
             return;
         }
-
-        await this.registerCommand(cat, file, command, userCommand, messageCommand);
+        for (const cmd of commands) this.registerCommand(category, cmd);
     }
 
-    static async reloadCategory(name: string) {
-        const cat = this.removeCategory(name);
-        this.registerCategory(await Util.import(cat.file));
+    static registerCategory(category: Category): void {
+        const dup = this.getCategory(category.name);
+        if (dup) throw new Error(`Duplicate category name "${category.name}" (${dup.dir}, ${category.dir})`);
+        this.categories.push(category);
     }
 
-    static async reloadCommand(type: CommandTypes, name: string, log = true) {
-        const cmd = this.removeCommand(type, name, log);
-        await this.registerExports(cmd.category, cmd.file);
-    }
-
-    static removeCategory(name: string) {
-        const cat = this.getCategory(name);
-        if (!cat) {
-            throw new Error(`Invalid category "${name}" provided in CommandHandler#removeCategory`);
-        }
-        this.categories.splice(this.categories.indexOf(cat), 1);
-        this.categoryMap.delete(name);
-        Logger.getLogger("CommandHandler").info(`Removed the category "${name}" (${cat.dir})`);
-        return cat;
-    }
-
-    static removeCommand(type: CommandTypes, name: string, log = true) {
-        const cmd = this.getCommand(type as "default", name);
-        if (!cmd) {
-            throw new Error(`Invalid category "${name}" provided in CommandHandler#removeCategory`);
-        }
-        this.commands.splice(this.commands.indexOf(cmd), 1);
-        this.commandMap.delete(name);
-        if (log) {
-            Logger.getLogger("CommandHandler").info(`Removed the command "${name}" (${cmd.file})`);
-        }
-        return cmd;
+    static registerCommand(category: Category, cmd: AnyCommand): void {
+        // names are only unique within a type
+        const map = this.byName.get(typeOf(cmd))!;
+        const dup = map.get(cmd.name);
+        if (dup) throw new Error(`Duplicate command name "${cmd.name}" in ${cmd.file} (already in ${dup.file})`);
+        cmd.category = category.name;
+        category.commands.push(cmd);
+        map.set(cmd.name, cmd);
+        debug("commands:register", `Registered ${ApplicationCommandTypes[typeOf(cmd)]} command "${cmd.name}" (${cmd.file})`);
     }
 }

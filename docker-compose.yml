@@ -1,45 +1,42 @@
+# for development. production is in ServerConfig (stacks/maidboye)
+name: maidboye
+
 services:
+  # the bot from this checkout, restarted on changes. after changing packages: docker compose up --build -V
   maidboye:
-    image: ghcr.io/donovandmc/maidboye
-    container_name: maidboye
-    volumes:
-      - ./data/bot:/data
-      - /etc/hostname:/data/hostname
-    restart: always
+    build: .
+    image: maidboye
     init: true
+    # bun loads the mounted .env itself
+    volumes:
+      - .:/app
+      # the image's install, the host's has glibc builds of the native packages
+      - /app/node_modules
+      - bot_data:/data
+    environment:
+      - NODE_ENV=development
+      - MAIDBOYE_DATABASE_URL=postgres://maidboye@postgres:5432/maidboye
+      - MAIDBOYE_REDIS_URL=redis://redis:6379/0
+    # migrations aren't run on start: docker compose run --rm maidboye bun db:migrate
+    command: bun --watch src/index.ts
+    ports:
+      - 127.0.0.1:${MAIDBOYE_API_PORT:-8080}:${MAIDBOYE_API_PORT:-8080}
     healthcheck:
       interval: 5s
       timeout: 1s
-      test: wget -q --spider http://127.0.0.1:3621
-    deploy:
-      resources:
-        limits:
-          memory: 2048M
-        reservations:
-          memory: 512M
+      test: wget -q --spider http://127.0.0.1:${MAIDBOYE_API_PORT:-8080}/health
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    hostname: maidboye.containers.local
-    labels:
-      - "hostname=maidboye.containers.local"
-      - "traefik.enable=true"
-      - "traefik.http.routers.maidboye.rule=HostRegexp(`api.maid.gay`)"
-      - "traefik.http.routers.maidboye.entrypoints=https"
-      - "traefik.http.routers.maidboye.tls=true"
-      - "traefik.http.services.maidboye.loadbalancer.server.port=8080"
-    networks:
-      - default
 
+  # also reachable from the host as <name>.maidboye.containers.local, for bun dev outside docker
   postgres:
-    image: postgres:14-alpine
-    container_name: postgres.maidboye
+    image: postgres:19-alpine
     volumes:
-      - ./data/db:/var/lib/postgresql/data
-      - ./src/db/migrations:/docker-entrypoint-initdb.d:ro
-    restart: unless-stopped
+      # not .../data, since 18 the data is in a folder named for the version under this
+      - postgres_data:/var/lib/postgresql
     environment:
       - POSTGRES_USER=maidboye
       - POSTGRES_DB=maidboye
@@ -48,48 +45,79 @@ services:
       interval: 5s
       timeout: 2s
       test: pg_isready -U maidboye
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-        reservations:
-          memory: 128M
     hostname: postgres.maidboye.containers.local
     labels:
       - "hostname=postgres.maidboye.containers.local"
-    networks:
-      - default
 
   redis:
     image: redis:alpine
-    container_name: redis.maidboye
     command: redis-server --save 10 1 --loglevel warning
     volumes:
-      - ./data/redis:/data
-    restart: unless-stopped
+      - redis_data:/data
     healthcheck:
       test: redis-cli ping
       interval: 10s
       timeout: 5s
-    deploy:
-      resources:
-        limits:
-          memory: 128M
-        reservations:
-          memory: 64M
     hostname: redis.maidboye.containers.local
     labels:
       - "hostname=redis.maidboye.containers.local"
+
+  # docker compose run --rm tests. a throwaway database and redis, nothing is kept
+  tests:
+    image: oven/bun:1.4.4-alpine
+    profiles: [test]
+    working_dir: /app
+    volumes:
+      - .:/app
+      # its own install, the host's has the wrong native packages for alpine
+      - /app/node_modules
+    environment:
+      - MAIDBOYE_TEST_DATABASE_URL=postgres://maidboye@tests-postgres:5432/maidboye
+      - MAIDBOYE_TEST_REDIS_URL=redis://tests-redis:6379/0
+      - MAIDBOYE_DATABASE_URL=postgres://maidboye@tests-postgres:5432/maidboye
+    command: sh -c "bun i --frozen-lockfile --ignore-scripts && bun db:migrate && bun test"
+    depends_on:
+      tests-postgres:
+        condition: service_healthy
+      tests-redis:
+        condition: service_healthy
     networks:
-      - default
+      - tests
+
+  tests-postgres:
+    image: postgres:19-alpine
+    profiles: [test]
+    tmpfs: /var/lib/postgresql
+    environment:
+      - POSTGRES_USER=maidboye
+      - POSTGRES_DB=maidboye
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    healthcheck:
+      interval: 2s
+      timeout: 2s
+      test: pg_isready -U maidboye
+    networks:
+      - tests
+
+  tests-redis:
+    image: redis:alpine
+    profiles: [test]
+    command: redis-server --save "" --appendonly no
+    healthcheck:
+      interval: 2s
+      timeout: 2s
+      test: redis-cli ping
+    networks:
+      - tests
+
+volumes:
+  bot_data:
+  postgres_data:
+  redis_data:
 
 networks:
   default:
     name: maidboye
-    driver: bridge
-    ipam:
-      driver: default
-      config:
-        - subnet: 172.19.3.0/29
-    driver_opts:
-      com.docker.network.bridge.name: br-maidboye
+  # kept apart from the bot's network, so tests can't reach its database
+  tests:
+    name: maidboye-tests

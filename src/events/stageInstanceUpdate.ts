@@ -1,83 +1,28 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { StageInstancePrivacyLevelNames } from "../util/Names.js";
-import { AuditLogActionTypes, type EmbedOptions, type GuildScheduledEvent } from "oceanic.js";
+import { AuditLogActionTypes, type EmbedOptions, StageInstancePrivacyLevels } from "oceanic.js";
 
-export default new ClientEvent("stageInstanceUpdate", async function stageInstanceUpdateEvent(stage, oldStage) {
-    if (oldStage === null) {
-        return;
-    }
-    const events = await LogEvent.getType(stage.guildID, LogEvents.STAGE_INSTANCE_UPDATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { blameEmbed, findAuditLogEntry } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLog } from "../util/Logging.ts";
+import { enumName } from "../util/Names.ts";
 
-    const embeds: Array<EmbedOptions> = [];
-
-    if (stage.scheduledEventID !== oldStage.scheduledEventID) {
-        let oldEvent: GuildScheduledEvent | undefined;
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Stage Instance Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Stage Instance: <#${stage.channelID}>`,
-                "This stage instace's scheduled event was updated."
-            ])
-            .addField("Old Scheduled Event", oldStage.scheduledEventID === null ? "None" : ((oldEvent = stage.guild.scheduledEvents.get(oldStage.scheduledEventID)) === undefined ? `Unknown Name (${oldStage.scheduledEventID})` : `**${oldEvent.name}** (${oldStage.scheduledEventID})`), false)
-            .addField("New Scheduled Event", stage.scheduledEventID === null ? "None" : (stage.scheduledEvent ? `**${stage.scheduledEvent.name}** (${stage.scheduledEventID})` : `Unknown Name (${stage.scheduledEventID})`), false)
-            .toJSON()
-        );
-    }
-
-    if (stage.privacyLevel !== oldStage.privacyLevel) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Stage Instance Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Stage Instance: <#${stage.channelID}>`,
-                "This stage instance's privacy level was updated."
-            ])
-            .addField("Old Privacy Level", StageInstancePrivacyLevelNames[oldStage.privacyLevel], false)
-            .addField("New Privacy Level", StageInstancePrivacyLevelNames[stage.privacyLevel], false)
-            .toJSON()
-        );
-    }
-
-    if (stage.topic !== oldStage.topic) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Stage Instance Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Stage Instance: <#${stage.channelID}>`,
-                "This stage instance's topic was updated."
-            ])
-            .addField("Old Topic", oldStage.topic, false)
-            .addField("New Topic", stage.topic, false)
-            .toJSON()
-        );
-    }
-
-    if (stage.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(stage.guild, AuditLogActionTypes.STAGE_INSTANCE_CREATE, e => e.targetID === stage.id);
-        if (entry?.user && entry.isRecent) {
-            const embed = Util.makeEmbed(true)
-                .setTitle("Stage Instance Update: Blame")
-                .setColor(Colors.gold)
-                .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-            embeds.push(embed.toJSON());
-        }
-    }
-
-    if (embeds.length === 0) {
-        return;
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+export default defineEvent("stageInstanceUpdate", async function stageInstanceUpdateEvent(stage, oldStage) {
+    if (oldStage === null) return;
+    await sendLog(this, stage.guildID, LogEvents.STAGE_INSTANCE_UPDATE, async () => {
+        const embeds: Array<EmbedOptions> = [];
+        const change = (what: string, before: string, after: string): void => {
+            embeds.push(makeEmbed(true).setTitle("Stage Instance Updated").setColor(Colors.gold).setDescription([`Stage Instance: <#${stage.channelID}>`, `This stage instance's ${what} was updated.`])
+                .addField(`Old ${what[0]!.toUpperCase()}${what.slice(1)}`, before || "None", false).addField(`New ${what[0]!.toUpperCase()}${what.slice(1)}`, after || "None", false).toJSON());
+        };
+        const event = (id: string | null): string => (id === null ? "None" : `**${stage.guild.scheduledEvents.get(id)?.name ?? "Unknown Name"}** (${id})`);
+        if (stage.scheduledEventID !== oldStage.scheduledEventID) change("scheduled event", event(oldStage.scheduledEventID), event(stage.scheduledEventID));
+        if (stage.privacyLevel !== oldStage.privacyLevel) change("privacy level", enumName(StageInstancePrivacyLevels, oldStage.privacyLevel), enumName(StageInstancePrivacyLevels, stage.privacyLevel));
+        if (stage.topic !== oldStage.topic) change("topic", oldStage.topic, stage.topic);
+        if (embeds.length === 0) return null;
+        const blame = blameEmbed("Stage Instance Update: Blame", await findAuditLogEntry(stage.guild, AuditLogActionTypes.STAGE_INSTANCE_UPDATE, entry => entry.targetID === stage.id));
+        if (blame) embeds.push(blame);
+        return { embeds };
+    });
 });

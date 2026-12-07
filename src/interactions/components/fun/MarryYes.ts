@@ -1,30 +1,30 @@
-import UserConfig from "../../../db/Models/UserConfig.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { MessageFlags } from "oceanic.js";
 
-export default class MarryNoComponent extends BaseComponent {
-    action = "yes";
-    command = "marry";
+import UserConfig, { MAX_PARTNERS } from "../../../db/Models/UserConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
 
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { partner }: BaseState & { partner: string; }) {
-        const user1 = await UserConfig.get(interaction.user.id);
-        const user2 = await UserConfig.get(partner);
-
-        await user1.edit({
-            marriage_partners: [...user1.marriagePartners, partner]
-        });
-
-        await user2.edit({
-            marriage_partners: [...user2.marriagePartners, interaction.user.id]
-        });
-
-        return interaction.editParent(Util.replaceContent({
-            embeds: Util.makeEmbed(true, undefined, interaction.message.embeds[0])
-                .setTitle("Congrats!")
-                .setDescription(`Congrats <@!${partner}> and <@!${interaction.user.id}>!`)
-                .toJSON(true)
-        }));
-    }
-}
+export default defineComponent<ValidLocation.GUILD, { partner: string }>({
+    command: "marry",
+    action: "yes",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { partner }) {
+        switch (await UserConfig.marry(interaction.user.id, partner)) {
+            case "already": {
+                await interaction.reply({ content: `H-hey! You're already married to <@${partner}>..`, flags: MessageFlags.EPHEMERAL, allowedMentions: { users: false } });
+                return;
+            }
+            case "limit": {
+                await interaction.reply({ content: `H-hey! One of you is already married to ${MAX_PARTNERS} or more people..`, flags: MessageFlags.EPHEMERAL });
+                return;
+            }
+            case "married": {
+                await interaction.editParent(replaceContent({
+                    embeds: makeEmbed(true, undefined, interaction.message.embeds[0]).setTitle("Congrats!").setDescription(`Congrats <@${partner}> and <@${interaction.user.id}>!`).toJSON(true),
+                }));
+            }
+        }
+    },
+});

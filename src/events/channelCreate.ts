@@ -1,42 +1,16 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { ChannelTypeNames } from "../util/Names.js";
 import { AuditLogActionTypes } from "oceanic.js";
-import { Time } from "@uwu-codes/utils";
 
-export default new ClientEvent("channelCreate", async function channelCreateEvent(channel) {
-    if (!("guildID" in channel)) {
-        return;
-    }
-    const events = await LogEvent.getType(channel.guildID, LogEvents.CHANNEL_CREATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLogEmbed } from "../util/Logging.ts";
+import { channelInfo } from "../util/LogInfo.ts";
 
-    const embed = Util.makeEmbed(true)
-        .setTitle("Channel Created")
-        .setColor(Colors.green)
-        .addField("Channel Info", [
-            `Name: **${channel.name}**`,
-            `Type: **${ChannelTypeNames[channel.type]}**`,
-            `Parent: **${channel.parentID === null ? "[NONE]" : `<#${channel.parentID}>`}**`,
-            `NSFW: **${"nsfw" in channel ? (channel.nsfw ? "Yes" : "No") : "N/A"}**`,
-            `SlowMode: **${"rateLimitPerUser" in channel ? Time.ms(channel.rateLimitPerUser * 1000, { words: true }) : ""}**`
-        ].join("\n"), false);
+import type { EmbedBuilder } from "@oceanicjs/builders";
 
-    if (channel.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(channel.guild, AuditLogActionTypes.CHANNEL_CREATE, e => e.targetID === channel.id);
-        if (entry?.user && entry.isRecent) {
-            embed.addField("Blame", `**${entry.user.tag}** (${entry.user.tag})`, false);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("channelCreate", async function channelCreateEvent(channel) {
+    if (!("guildID" in channel)) return;
+    await sendLogEmbed(this, channel.guild, LogEvents.CHANNEL_CREATE, (): EmbedBuilder => makeEmbed(true).setTitle("Channel Created").setColor(Colors.green).addField("Channel Info", channelInfo(channel), false),
+        AuditLogActionTypes.CHANNEL_CREATE, entry => entry.targetID === channel.id);
 });

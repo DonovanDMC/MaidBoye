@@ -1,65 +1,43 @@
-/// <reference path="../@types/femboyfans.d.ts" />
-import Config from "../../config/index.js";
-import Util from "../Util.js";
-import Logger from "@uwu-codes/logger";
-import { fileTypeFromBuffer } from "file-type";
+import Config from "../../config/Config.ts";
+import { getLogger } from "../Logger.ts";
 
-export default class FemboyFans {
-    static AUTH = `Basic ${Buffer.from(`${Config.femboyFansUser}:${Config.femboyFansKey}`).toString("base64")}`;
-    static URL = "https://femboy.fan";
+export interface FemboyFansPost {
+    file: { md5: string; url: string | null };
+    flags: { deleted: boolean };
+    id: number;
+    relationships: { parent_id: number | null };
+    sources: Array<string>;
+}
 
-    static async getPost(id: number): Promise<FemboyFans.Post | null> {
-        const result = await fetch(`${this.URL}/posts/${id}`, {
-            headers: {
-                "Authorization": this.AUTH,
-                "User-Agent":    Config.userAgent
-            }
-        });
-        if (result.status !== 200) {
-            Logger.getLogger("FemboyFans#getPost").error(`Unexpected ${result.status} ${result.statusText}:`);
-            Logger.getLogger("FemboyFans#getPost").error(await result.text());
-            return null;
-        }
-        return (result.json() as Promise<FemboyFans.Post>);
+const URL = "https://femboy.fan";
+const log = getLogger("FemboyFans");
+
+function headers(): Record<string, string> {
+    const { user, apiKey } = Config.femboyFans;
+    return { "User-Agent": Config.userAgent, ...(user && apiKey ? { Authorization: `Basic ${Buffer.from(`${user}:${apiKey}`).toString("base64")}` } : {}) };
+}
+
+async function get<T>(path: string, init?: RequestInit): Promise<T | null> {
+    const res = await fetch(`${URL}${path}`, { ...init, headers: headers() });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+        log.error(`Unexpected ${res.status} ${res.statusText} on ${path}:`, await res.text());
+        return null;
     }
+    return res.json() as Promise<T>;
+}
 
-    static async getPostByMD5(md5: string): Promise<FemboyFans.Post | null> {
-        const result = await fetch(`${this.URL}/posts.json?md5=${md5}`, {
-            headers: {
-                "Authorization": this.AUTH,
-                "User-Agent":    Config.userAgent
-            }
-        });
-        if (result.status !== 200) {
-            if (result.status !== 404) {
-                Logger.getLogger("FemboyFans#getPostByMD5").error(`Unexpected ${result.status} ${result.statusText}:`);
-                Logger.getLogger("FemboyFans#getPostByMD5").error(await result.text());
-            }
-            return null;
-        }
-        return (result.json() as Promise<Array<FemboyFans.Post>>).then(([post]) => post);
-    }
+export async function getPost(id: number): Promise<FemboyFansPost | null> {
+    return get<FemboyFansPost>(`/posts/${id}.json`);
+}
 
-    static async queryIQDB(img: Buffer, similarity = 60): Promise<{ post_id: number; score: number; } | null> {
-        img = await Util.convertImageIQDB(img);
-        const type = await fileTypeFromBuffer(img);
-        if (type === undefined) {
-            return null;
-        }
-        const body = new FormData();
-        body.append("file", new Blob([img], { type: type.mime }));
-        const result = await fetch(`${this.URL}/posts/iqdb.json?search[score_cutoff]=${similarity}`, {
-            method: "POST",
-            body
-        });
+export async function getPostByMD5(md5: string): Promise<FemboyFansPost | null> {
+    return (await get<Array<FemboyFansPost>>(`/posts.json?md5=${md5}`))?.[0] ?? null;
+}
 
-        if (result.status !== 200) {
-            Logger.getLogger("FemboyFans#queryIQDB").error(`Unexpected ${result.status} ${result.statusText}:`);
-            Logger.getLogger("FemboyFans#queryIQDB").error(await result.text());
-            return null;
-        }
-
-        const res = (await result.json()) as Array<{ post_id: number; score: number; }>;
-        return res.sort((a, b) => b.score - a.score).at(0) ?? null;
-    }
+export async function queryIQDB(image: Uint8Array, similarity: number): Promise<{ post_id: number; score: number } | null> {
+    const body = new FormData();
+    body.append("file", new Blob([image], { type: "image/png" }), "image.png");
+    const results = await get<Array<{ post_id: number; score: number }>>(`/posts/iqdb.json?search[score_cutoff]=${similarity}`, { method: "POST", body });
+    return results?.toSorted((a, b) => b.score - a.score)[0] ?? null;
 }

@@ -1,0 +1,35 @@
+name: Test
+permissions:
+    contents: read
+on: [push, pull_request, workflow_call]
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        # throwaway ones for the database tests, like `docker compose run --rm tests`
+        services:
+            postgres:
+                image: postgres:19-alpine
+                env:
+                    POSTGRES_USER: maidboye
+                    POSTGRES_DB: maidboye
+                    POSTGRES_HOST_AUTH_METHOD: trust
+                ports: ["5432:5432"]
+                options: --health-cmd "pg_isready -U maidboye" --health-interval 2s --health-timeout 2s --health-retries 15
+            redis:
+                image: redis:alpine
+                ports: ["6379:6379"]
+                options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
+        env:
+            MAIDBOYE_TEST_DATABASE_URL: postgres://maidboye@localhost:5432/maidboye
+            MAIDBOYE_TEST_REDIS_URL: redis://localhost:6379/0
+        steps:
+            - uses: actions/checkout@v6
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.4
+            - run: bun i --frozen-lockfile --ignore-scripts
+            - run: bun db:migrate
+              env:
+                  MAIDBOYE_DATABASE_URL: postgres://maidboye@localhost:5432/maidboye
+            - run: bun run test

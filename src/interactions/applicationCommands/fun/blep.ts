@@ -1,25 +1,14 @@
-import Command, { ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import Yiffy from "../../../util/req/Yiffy.js";
+import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import Yiffy from "../../../util/req/Yiffy.ts";
 
-const strings = (author: string) => [
-    `<@!${author}> did a little blep!`,
-    `<@!${author}> stuck their tongue out cutely!`
-];
 export default new Command(import.meta.url, "blep")
     .setDescription("Stick your tongue out!")
-    .setAck("command-images-check")
-    .setGuildLookup(true)
     .setValidLocation(ValidLocation.GUILD)
-    .setExecutor(async function(interaction) {
-        const r = strings(interaction.user.id);
+    .setExecutor(async function (interaction) {
+        const strings = [`<@${interaction.user.id}> did a little blep!`, `<@${interaction.user.id}> stuck their tongue out cutely!`];
         const img = await Yiffy.images.animals.blep();
-
-        return interaction.reply({
-            embeds: Util.makeEmbed(true, interaction.user)
-                .setTitle("Blep!")
-                .setDescription(r[Math.floor(Math.random() * r.length)])
-                .setImage(img.url)
-                .toJSON(true)
+        await interaction.reply({
+            embeds: makeEmbed(true, interaction.user).setTitle("Blep!").setDescription(strings[Math.floor(Math.random() * strings.length)]!).setImage(img.url).toJSON(true),
         });
     });

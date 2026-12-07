@@ -1,69 +1,22 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { UserFlagNames } from "../util/Names.js";
-import Config from "../config/index.js";
-import WelcomeMessageHandler from "../util/handlers/WelcomeMessageHandler.js";
-import { AuditLogActionTypes, Guild, Member, UserFlags } from "oceanic.js";
+import { AuditLogActionTypes, Member } from "oceanic.js";
 
-export default new ClientEvent("guildMemberRemove", async function guildMemberRemoveEvent(user, guild) {
-    const member: Member | null = user instanceof Member ? user : null;
-    if (user instanceof Member) {
-        await WelcomeMessageHandler.handle(user, "leave");
-        user = user.user;
-    }
-    const flags = Util.getFlagsArray(UserFlags, user.publicFlags);
-    const content  = [
-        `User: **${user.tag}** (${user.mention})`,
-        ...(member?.nick ? [`Nickname: **${member.nick}**`] : []),
-        ...(member && member.roles.length !== 0 ? member.roles.map(r => `<@&${r}>`) : []),
-        `Created At: ${Util.formatDiscordTime(user.createdAt, "short-datetime", true)}`,
-        ...(member?.joinedAt ? [`Joined At: ${Util.formatDiscordTime(member.joinedAt, "short-datetime", true)}`] : []),
-        `Pending: **${member?.pending ? "Yes" : "No"}**`,
-        ...(flags.length === 0 ? [] : [
-            "",
-            "**Badges**:",
-            ...flags.map(f => `${Config.emojis.default.dot} ${UserFlagNames[UserFlags[f]]}`),
-            ...(member?.id === "242843345402069002" ? [`${Config.emojis.default.dot} ${Config.emojis.custom.don} MaidBoye Developer`] : [])
-        ])].join("\n");
-    const eventsRemove = await LogEvent.getType(guild.id, LogEvents.MEMBER_REMOVE);
-    if (eventsRemove.length !== 0 && eventsRemove.length !== 0) {
-        const embed = Util.makeEmbed(true)
-            .setTitle("Member Remove")
-            .setColor(Colors.red)
-            .addField("Member Info", content, false);
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { addBlame, findAuditLogEntry } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLog } from "../util/Logging.ts";
+import { memberInfo } from "../util/MemberInfo.ts";
+import { sendWelcome } from "../util/Welcome.ts";
 
-        for (const log of eventsRemove) {
-            await log.execute(this, { embeds: embed.toJSON(true) });
-        }
-    }
-
-    const eventsKick = await LogEvent.getType(guild.id, LogEvents.MEMBER_KICK);
-    if (eventsKick.length !== 0) {
-        const embed = Util.makeEmbed(true)
-            .setTitle("Member Kicked")
-            .setColor(Colors.orange)
-            .addField("Member Info", content, false);
-
-        let ok = false;
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.MEMBER_KICK, e => e.targetID === user.id);
-            if (entry?.user && entry.isRecent) {
-                embed.addField("Blame", `${entry.user.tag} (${entry.user.id})`, false);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                ok = true;
-            }
-        }
-
-        if (!ok) {
-            return;
-        }
-
-        for (const log of eventsKick) {
-            await log.execute(this, { embeds: embed.toJSON(true) });
-        }
-    }
+export default defineEvent("guildMemberRemove", async function guildMemberRemoveEvent(target, guild) {
+    if (target instanceof Member) await sendWelcome(this, target, "leave");
+    await sendLog(this, guild.id, LogEvents.MEMBER_REMOVE, () => ({
+        embeds: makeEmbed(true).setTitle("Member Left").setColor(Colors.red).addField("Member Info", memberInfo(target), false).toJSON(true),
+    }));
+    await sendLog(this, guild.id, LogEvents.MEMBER_KICK, async () => {
+        const entry = await findAuditLogEntry(guild, AuditLogActionTypes.MEMBER_KICK, e => e.targetID === target.id);
+        if (entry === null) return null;
+        return { embeds: addBlame(makeEmbed(true).setTitle("Member Kicked").setColor(Colors.orange).addField("Member Info", memberInfo(target), false), entry).toJSON(true) };
+    });
 });

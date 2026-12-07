@@ -1,18 +1,12 @@
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import { autoPostingNav } from "../../applicationCommands/util/autoposting.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { getPage } from "../../applicationCommands/util/autoposting.ts";
 
-export default class AutoPostingNavComponent extends BaseComponent {
-    action = "nav";
-    command = "autoposting";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { channel, dir, page }: BaseState & { channel: string | null; dir: -1 | 1; page: number; }) {
-        if (dir === -1) {
-            page--;
-        } else {
-            page++;
-        }
-        await autoPostingNav(interaction, page, channel);
-    }
-}
+export default defineComponent<ValidLocation.GUILD, { channel: string | null; dir: -1 | 1; page: number }>({
+    command: "autoposting",
+    action: "nav",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { channel, dir, page }) {
+        await interaction.editParent(await getPage(interaction, channel, page + dir));
+    },
+});

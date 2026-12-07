@@ -1,159 +1,27 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { IntegrationExpireBehaviorNames } from "../util/Names.js";
-import { AuditLogActionTypes, type EmbedOptions, Guild } from "oceanic.js";
+import { AuditLogActionTypes, IntegrationExpireBehaviors } from "oceanic.js";
 
-export default new ClientEvent("integrationUpdate", async function integrationUpdateEvent(guild, integration, oldIntegration) {
-    if (oldIntegration === null) {
-        return;
-    }
-    const events = await LogEvent.getType(guild.id, LogEvents.INTEGRATION_DELETE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { findAuditLogEntry } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { sendLog, UpdateLog } from "../util/Logging.ts";
+import { enumName } from "../util/Names.ts";
 
-    const embeds: Array<EmbedOptions> = [];
-    if (integration.account.id !== oldIntegration.account.id) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's associated account was been updated."
-            ])
-            .addField("Old Account", `${oldIntegration.account.name} (${oldIntegration.account.id})`, true)
-            .addField("New Account", `${integration.account.name} (${integration.account.id})`, true)
-            .toJSON()
-        );
-    }
+const behavior = (value: IntegrationExpireBehaviors | undefined): string => (value === undefined ? "Unknown" : enumName(IntegrationExpireBehaviors, value));
+const days = (value: number | undefined): string => (value === undefined ? "Unknown" : `${value} Day${value === 1 ? "" : "s"}`);
 
-    if (integration.enableEmoticons !== oldIntegration.enableEmoticons) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                `This integration's emoticons were ${integration.enableEmoticons ? "enabled" : "disabled"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (integration.enabled !== oldIntegration.enabled) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                `This integration was ${integration.enabled ? "enabled" : "disabled"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (integration.expireBehavior !== oldIntegration.expireBehavior) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's expire behavior was changed."
-            ])
-            .addField("Old Behavior", oldIntegration.expireBehavior === undefined ? "Unknown" : IntegrationExpireBehaviorNames[oldIntegration.expireBehavior], true)
-            .addField("New Behavior", integration.expireBehavior === undefined ? "Unknown" : IntegrationExpireBehaviorNames[integration.expireBehavior], true)
-            .toJSON()
-        );
-    }
-
-    if (integration.expireGracePeriod !== oldIntegration.expireGracePeriod) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's expire grace period was changed."
-            ])
-            .addField("Old Grace Period", oldIntegration.expireGracePeriod === undefined ? "Unknown" : `${oldIntegration.expireGracePeriod} Days`, true)
-            .addField("New Grace Period", integration.expireGracePeriod === undefined ? "Unknown" : `${integration.expireGracePeriod} Days`, true)
-            .toJSON()
-        );
-    }
-
-    if (integration.name !== oldIntegration.name) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's name was changed."
-            ])
-            .addField("Old Name", oldIntegration.name, true)
-            .addField("New Name", integration.name, true)
-            .toJSON()
-        );
-    }
-
-    if (integration.revoked !== oldIntegration.revoked) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                `This integration was ${integration.revoked ? "revoked" : "unrevoked"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (integration.roleID !== oldIntegration.roleID) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's role was changed."
-            ])
-            .addField("Old Role", oldIntegration.roleID === null ? "None" : `<@&${oldIntegration.roleID}>`, true)
-            .addField("New Role", integration.roleID === null ? "None" : `<@&${integration.roleID}>`, true)
-            .toJSON()
-        );
-    }
-
-    if (integration.user?.id !== oldIntegration.user?.id) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Integration Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Integration:** ${integration.name} (${integration.id})`,
-                "This integration's user was changed."
-            ])
-            .addField("Old User", oldIntegration.user === undefined ? "None" : `<@${oldIntegration.user.id}>`, true)
-            .addField("New User", integration.user === undefined ? "None" : `<@${integration.user.id}>`, true)
-            .toJSON()
-        );
-    }
-
-    if (embeds.length === 0) {
-        return;
-    }
-
-    if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.INTEGRATION_UPDATE, e => e.targetID === integration.id);
-        if (entry?.user && entry.isRecent) {
-            const embed = Util.makeEmbed(true)
-                .setTitle("Integration Update: Blame")
-                .setColor(Colors.gold)
-                .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-            embeds.push(embed.toJSON());
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+export default defineEvent("integrationUpdate", async function integrationUpdateEvent(guild, integration, oldIntegration) {
+    if (oldIntegration === null) return;
+    await sendLog(this, guild.id, LogEvents.INTEGRATION_UPDATE, async () => {
+        const log = new UpdateLog("Integration Updated", "integration", `Integration: **${integration.name}** (${integration.id})`);
+        log.change("account", `${oldIntegration.account.name} (${oldIntegration.account.id})`, `${integration.account.name} (${integration.account.id})`, true);
+        if (integration.enableEmoticons !== oldIntegration.enableEmoticons) log.add(`This integration's emoticons were ${integration.enableEmoticons ? "enabled" : "disabled"}.`);
+        if (integration.enabled !== oldIntegration.enabled) log.add(`This integration was ${integration.enabled ? "enabled" : "disabled"}.`);
+        log.change("expire behavior", behavior(oldIntegration.expireBehavior), behavior(integration.expireBehavior), true);
+        log.change("expire grace period", days(oldIntegration.expireGracePeriod), days(integration.expireGracePeriod), true);
+        log.change("name", oldIntegration.name, integration.name, true);
+        if (integration.revoked !== oldIntegration.revoked) log.add(`This integration was ${integration.revoked ? "revoked" : "unrevoked"}.`);
+        log.change("role", oldIntegration.roleID ? `<@&${oldIntegration.roleID}>` : "None", integration.roleID ? `<@&${integration.roleID}>` : "None", true);
+        log.change("user", oldIntegration.user ? `<@${oldIntegration.user.id}>` : "None", integration.user ? `<@${integration.user.id}>` : "None", true);
+        return log.finish(async () => findAuditLogEntry(this.guilds.get(guild.id), AuditLogActionTypes.INTEGRATION_UPDATE, entry => entry.targetID === integration.id));
+    });
 });

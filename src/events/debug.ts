@@ -1,10 +1,6 @@
-import Config from "../config/index.js";
-import ClientEvent from "../util/ClientEvent.js";
-import Logger from "@uwu-codes/logger";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { debug } from "../util/Logger.ts";
 
-export default new ClientEvent("debug", async function debugEvent(info, id) {
-    if (!Config.debugLogging) {
-        return;
-    }
-    Logger.getLogger(`Debug${id ? ` | Shard #${id}` : ""}`).debug(info);
+export default defineEvent("debug", function debugEvent(info, shard) {
+    debug(shard === undefined ? "client" : `client:shard-${shard.id}`, info);
 });

@@ -1,31 +1,14 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { AuditLogActionTypes, Guild } from "oceanic.js";
+import { AuditLogActionTypes } from "oceanic.js";
 
-export default new ClientEvent("guildBanAdd", async function guildBanAddEvent(guild, user) {
-    const events = await LogEvent.getType(guild.id, LogEvents.BAN_ADD);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLogEmbed } from "../util/Logging.ts";
 
-    const embed = Util.makeEmbed(true)
-        .setTitle("Member Banned")
-        .setColor(Colors.red)
-        .addField("Member", `**${user.tag}** (${user.mention})`, false);
+import type { EmbedBuilder } from "@oceanicjs/builders";
 
-    if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.MEMBER_BAN_ADD, e => e.targetID === user.id);
-        if (entry?.user && entry.isRecent) {
-            embed.addField("Blame", `**${entry.user.tag}** (${entry.user.tag})`, false);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("guildBanAdd", async function guildBanAddEvent(guild, user) {
+    await sendLogEmbed(this, guild, LogEvents.BAN_ADD, (): EmbedBuilder => makeEmbed(true).setTitle("Member Banned").setColor(Colors.red).addField("Member", `**${user.tag}** (<@${user.id}>)`, false),
+        AuditLogActionTypes.MEMBER_BAN_ADD, entry => entry.targetID === user.id);
 });

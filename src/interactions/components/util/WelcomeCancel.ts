@@ -1,27 +1,14 @@
-import db from "../../../db/index.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import EncryptionHandler from "../../../util/handlers/EncryptionHandler.js";
-import type { BaseState } from "../../../util/State.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { clearPending } from "../../../util/WelcomeEditor.ts";
 
-export default class WelcomeCancelComponent extends BaseComponent {
-    action = "cancel";
-    command = "welcome";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, state: BaseState & { uuid: string; }) {
-        const oldJoin = await db.redis.get(`welcome-edit:${interaction.guildID}:${state.uuid}:join`);
-        if (oldJoin !== null) {
-            const [token, id] = EncryptionHandler.decrypt(oldJoin).split(":");
-            await interaction.client.rest.interactions.deleteFollowupMessage(interaction.applicationID, token, id).catch(() => null);
-        }
-
-        const oldLeave = await db.redis.get(`welcome-edit:${interaction.guildID}:${state.uuid}:leave`);
-        if (oldLeave !== null) {
-            const [token, id] = EncryptionHandler.decrypt(oldLeave).split(":");
-            await interaction.client.rest.interactions.deleteFollowupMessage(interaction.applicationID, token, id).catch(() => null);
-        }
-
-        await interaction.editParent(Util.replaceContent({ content: "Action cancelled." }));
-    }
-}
+export default defineComponent<ValidLocation.GUILD, { uuid?: string | null }>({
+    command: "welcome",
+    action: "cancel",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { uuid }) {
+        if (uuid) await clearPending(interaction.guildID, uuid);
+        await interaction.editParent(replaceContent({ content: "Action cancelled." }));
+    },
+});

@@ -1,20 +1,20 @@
-import AutoPostingEntry from "../../../db/Models/AutoPostingEntry.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import AutoPostingEntry from "../../../db/Models/AutoPostingEntry.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
 
-export default class AutoPostingClearComponent extends BaseComponent {
-    action = "clear";
-    command = "autoposting";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { channel }: BaseState & { channel: string | null; }) {
-        const autos = (await AutoPostingEntry.getAll(interaction.guild.id)).filter(ev => channel ? ev.channelID === channel : true);
-        for (const auto of autos) {
-            await auto.delete();
+export default defineComponent<ValidLocation.GUILD, { channel: string | null }>({
+    command: "autoposting",
+    action: "clear",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { channel }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            return;
         }
-        return interaction.editParent(Util.replaceContent({
-            content: `Removed ${autos.length} autoposting entries${channel ? ` for <#${channel}>` : ""}.`
-        }));
-    }
-}
+        const entries = (await AutoPostingEntry.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);
+        for (const entry of entries) await entry.delete();
+        await interaction.editParent(replaceContent({ content: `Removed ${entries.length} autoposting entries${channel ? ` for <#${channel}>` : ""}.` }));
+    },
+});

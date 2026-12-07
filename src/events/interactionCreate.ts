@@ -1,342 +1,225 @@
-import ClientEvent from "../util/ClientEvent.js";
-import CommandHandler from "../util/cmd/CommandHandler.js";
-import GuildConfig from "../db/Models/GuildConfig.js";
-import UserConfig from "../db/Models/UserConfig.js";
-import Components from "../interactions/components/index.js";
-import type { AckString, AnyCommand, CommandInteraction } from "../util/cmd/Command.js";
-import Command, { ValidLocation  } from "../util/cmd/Command.js";
-import type MaidBoye from "../main.js";
-import Config from "../config/index.js";
-import Autocomplete from "../interactions/autocomplete/index.js";
-import { UserCommand, MessageCommand } from "../util/cmd/OtherCommand.js";
-import Leveling from "../util/Leveling.js";
-import StatsHandler from "../util/StatsHandler.js";
-import { PermissionsByName, interactionChannelName, interactionGuildName } from "../util/Names.js";
-import Modals from "../interactions/modals/index.js";
-import ExceptionHandler from "../util/handlers/ExceptionHandler.js";
-import Logger from "@uwu-codes/logger";
 import {
+    type AnyInteractionGateway,
     ApplicationCommandTypes,
-    type InteractionOptionsSubCommand,
-    type InteractionOptionsSubCommandGroup,
-    type InteractionOptionsWithValue,
+    DiscordRESTError,
+    JSONErrorCodes,
     InteractionTypes,
     MessageFlags,
     type PermissionName,
-    type AnyCommandInteraction,
-    type GuildCommandInteraction
+    ComponentTypes,
 } from "oceanic.js";
 
-async function processRestrictions(this: MaidBoye, cmd: AnyCommand, interaction: AnyCommandInteraction) {
-    if (cmd.restrictions.includes("beta") && !Config.isDevelopment) {
-        StatsHandler.track("FAILED_RESTRICTION", "beta");
-        await interaction.reply({
-            content: "This command can only be used in development mode.",
-            flags:   MessageFlags.EPHEMERAL
-        });
+import Config from "../config/Config.ts";
+import GuildConfig from "../db/Models/GuildConfig.ts";
+import UserConfig from "../db/Models/UserConfig.ts";
+import Redis from "../db/Redis.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import Command, { inGuild, type AckResult, type AnyCommand, type AutocompleteInteraction, type CommandInteraction, type ComponentInteraction, type ModalSubmitInteraction, ValidLocation } from "../util/cmd/Command.ts";
+import CommandHandler from "../util/cmd/CommandHandler.ts";
+import { Links } from "../util/Constants.ts";
+import { type ErrorSource, handleError } from "../util/handlers/ExceptionHandler.ts";
+import { Handlers } from "../util/interactions/Handlers.ts";
+import { runLeveling } from "../util/Leveling.ts";
+import { debug, getLogger } from "../util/Logger.ts";
+import { interactionChannelName, interactionGuildName, PermissionsByName } from "../util/Names.ts";
+import State from "../util/State.ts";
+import { track } from "../util/Stats.ts";
+
+import type MaidBoye from "../Client.ts";
+
+type Interaction = CommandInteraction | ComponentInteraction | ModalSubmitInteraction | AutocompleteInteraction;
+const log = getLogger("Interactions");
+
+function ephemeral(content: string): { content: string; flags: number } {
+    return { content, flags: MessageFlags.EPHEMERAL };
+}
+
+function where(interaction: Interaction): Array<string> {
+    return [
+        `User: **${interaction.user.tag}** (${interaction.user.id})`,
+        `Guild: **${interactionGuildName(interaction)}** (${interaction.guildID ?? "DM"})`,
+        `Channel: **${interactionChannelName(interaction)}** (${interaction.channelID})`,
+    ];
+}
+
+async function reportError(client: MaidBoye, interaction: Exclude<Interaction, AutocompleteInteraction>, err: unknown, type: ErrorSource, context: Array<string>): Promise<void> {
+    const code = await handleError(client, err, type, [...where(interaction), ...context].join("\n"));
+    await interaction.reply(ephemeral(`H-hey! Something went wrong while executing that command..\nYou can try again, or report it to one of my developers.\n\nCode: \`${code}\`\nSupport Server: <${Links.discord}>`))
+        .catch((replyErr: unknown) => { log.error("Failed to reply with the error code:", replyErr); });
+}
+
+function stringifyArguments(interaction: CommandInteraction): string | null {
+    if (interaction.data.options.raw.length === 0) return null;
+    const [sub, group] = interaction.data.options.getSubCommand() ?? [];
+    const args = interaction.data.options.getOptions();
+    return [group, sub, ...args.map(arg => `${arg.name}: ${String(arg.value)}`)].filter(Boolean).join(" ");
+}
+
+async function checkRestrictions(cmd: AnyCommand, interaction: CommandInteraction): Promise<boolean> {
+    if (cmd.restrictions.includes("beta") && !Config.development) {
+        track("FAILED_RESTRICTION", "beta");
+        await interaction.reply(ephemeral("This command can only be used in development mode."));
         return false;
     }
     if (cmd.restrictions.includes("nsfw")) {
-        // if guild is not present & user is present, we can safely assume we are dm
-        const nsfw = "guild" in interaction && interaction.guild !== undefined && interaction.channel !== undefined ? ("nsfw" in interaction.channel && interaction.channel.nsfw !== undefined ? interaction.channel.nsfw : false) : "user" in interaction && interaction.user !== undefined;
+        const nsfw = !inGuild(interaction) || ("nsfw" in interaction.channel && interaction.channel.nsfw);
         if (!nsfw) {
-            StatsHandler.track("FAILED_RESTRICTION", "nsfw");
-            await interaction.reply({
-                content: "H-hey! Careful there, this command must be ran in an nsfw channel..",
-                flags:   MessageFlags.EPHEMERAL
-            });
+            track("FAILED_RESTRICTION", "nsfw");
+            await interaction.reply(ephemeral("H-hey! Careful there, this command must be ran in an nsfw channel.."));
             return false;
         }
     }
     return true;
 }
 
-async function processAck(this: MaidBoye, cmd: AnyCommand, interaction: CommandInteraction, ephemeralUser: boolean, options?:  Record<string, unknown>) {
-    if (typeof cmd.ack === "function") {
-        let ack: false | undefined | AckString | void;
-        if (cmd instanceof Command) {
-            ack = await cmd.ack.call(this, interaction, options! as Record<string, never>, ephemeralUser, cmd);
-        } else if (cmd instanceof UserCommand) {
-            ack = await cmd.ack.call(this, interaction, ephemeralUser, cmd);
-        } else if (cmd instanceof MessageCommand) {
-            ack = await cmd.ack.call(this, interaction, ephemeralUser, cmd);
-        }
-        if (ack !== undefined) {
-            switch (ack) {
-                case false: {
-                    return false;
-                }
-                case "ephemeral": {
-                    await interaction.defer(MessageFlags.EPHEMERAL); break;
-                }
-                case "ephemeral-user": {
-                    await (ephemeralUser ? interaction.defer(MessageFlags.EPHEMERAL) : interaction.defer());
-                    break;
-                }
-                case "command-images-check": {
-                    if (cmd.validLocation !== ValidLocation.GUILD) {
-                        return false;
-                    }
-                    if (!(interaction as unknown as CommandInteraction<ValidLocation.GUILD>).channel.permissionsOf(this.user.id).has("ATTACH_FILES")) {
-                        return interaction.reply({
-                            flags:   MessageFlags.EPHEMERAL,
-                            content: "H-hey! This server has the **Command Images** setting enabled, but I cannot attach files.. Please correct this."
-                        });
-                    }
-                    break;
-                }
-            }
-        }
-    } else {
-        switch (cmd.ack) {
-            case "ephemeral": {
-                await interaction.defer(MessageFlags.EPHEMERAL); break;
-            }
-            case "ephemeral-user": {
-                await (ephemeralUser ? interaction.defer(MessageFlags.EPHEMERAL) : interaction.defer());
-                break;
-            }
-            case "command-images-check": {
-                if (cmd.validLocation !== ValidLocation.GUILD) {
-                    return false;
-                }
-                if (!(interaction as unknown as CommandInteraction<ValidLocation.GUILD>).channel.permissionsOf(this.user.id).has("ATTACH_FILES")) {
-                    return interaction.reply({
-                        flags:   MessageFlags.EPHEMERAL,
-                        content: "H-hey! This server has the **Command Images** setting enabled, but I cannot attach files.. Please correct this."
-                    });
-                }
-                break;
-            }
-            case "none": {
-                break;
-            }
-            default: {
-                await interaction.defer(); break;
-            }
-        }
-    }
+async function checkPermissions(client: MaidBoye, cmd: AnyCommand, interaction: CommandInteraction): Promise<boolean> {
+    if (!interaction.member || Config.developers.includes(interaction.user.id)) return true;
+    const missing = (list: Array<[PermissionName, boolean]>, has: (perm: PermissionName) => boolean): Array<string> =>
+        list.filter(([perm, optional]) => !optional && !has(perm)).map(([perm]) => `- ${PermissionsByName[perm]}`);
 
+    const user = missing(cmd.userPermissions, perm => interaction.member.permissions.has(perm));
+    if (user.length !== 0) {
+        await interaction.reply(ephemeral(`H-hey! You're missing some permissions needed to use that..\n${user.join("\n")}`));
+        return false;
+    }
+    const appPermissions = interaction.appPermissions;
+    const bot = missing(cmd.botPermissions, perm => appPermissions.has(perm));
+    if (bot.length !== 0) {
+        await interaction.reply(ephemeral(`H-hey! I'm missing some permissions needed to use that..\n${bot.join("\n")}`));
+        return false;
+    }
     return true;
 }
 
-function stringifyArguments(interaction: AnyCommandInteraction) {
-    if (interaction.data.options.raw.length === 0) {
-        return null;
-    }
-
-    let args: Array<InteractionOptionsWithValue> | undefined;
-    const [sub, subGroup] = interaction.data.options.getSubCommand() ?? [];
-    let str = `${subGroup ? `${subGroup} ` : ""}${sub ? `${sub} ` : ""}`;
-    if (subGroup) {
-        args = ((interaction.data.options.raw[0] as InteractionOptionsSubCommandGroup).options?.[0] as InteractionOptionsSubCommand).options;
-    } else if (sub) {
-        args = (interaction.data.options.raw[0] as InteractionOptionsSubCommand).options;
-    } else {
-        args = interaction.data.options.raw as Array<InteractionOptionsWithValue>;
-    }
-
-    if (args) {
-        for (const arg of args) {
-            str += `${arg.name}: ${String(arg.value)} `;
-        }
-    }
-
-    return str.trim();
+// per user and command, set only if it isn't so two uses at once can't both get through
+async function checkCooldown(cmd: AnyCommand, interaction: CommandInteraction): Promise<boolean> {
+    if (cmd.cooldown === 0 || Config.developers.includes(interaction.user.id)) return true;
+    const key = `cooldown:${interaction.data.type}:${cmd.name}:${interaction.user.id}`;
+    if (await Redis.set(key, "", "PX", String(cmd.cooldown), "NX") !== null) return true;
+    const left = await Redis.pttl(key);
+    await interaction.reply(ephemeral(`H-hey! You're using that too fast.. You can use it again <t:${Math.ceil((Date.now() + Math.max(left, 0)) / 1000)}:R>.`));
+    return false;
 }
 
-export default new ClientEvent("interactionCreate", async function interactionCreate(interaction) {
-    StatsHandler.track("INTERACTION", interaction.type, interaction.type === InteractionTypes.APPLICATION_COMMAND ? interaction.data.type : null, [`shard:${"guild" in interaction  && interaction.guild ? interaction.guild.shard.id : 0}`]);
+async function acknowledge(client: MaidBoye, cmd: AnyCommand, interaction: CommandInteraction, ephemeralUser: boolean, options: Record<string, unknown>): Promise<boolean> {
+    let ack: AckResult | null = typeof cmd.ack === "function"
+        ? await (cmd instanceof Command
+                ? cmd.ack.call(client, interaction as never, options, ephemeralUser, cmd)
+                : cmd.ack.call(client, interaction as never, ephemeralUser, cmd))
+        : cmd.ack;
+    // an ack function that returns nothing has done it itself
+    if (typeof cmd.ack === "function" && ack === undefined) ack = "none";
+    switch (ack) {
+        case false: return false;
+        case "none": return true;
+        case "ephemeral": {
+            await interaction.defer(MessageFlags.EPHEMERAL);
+            return true;
+        }
+        case "ephemeral-user": {
+            await interaction.defer(ephemeralUser ? MessageFlags.EPHEMERAL : undefined);
+            return true;
+        }
+        default: {
+            await interaction.defer();
+            return true;
+        }
+    }
+}
+
+async function runCommand(client: MaidBoye, interaction: CommandInteraction): Promise<void> {
+    const type = interaction.data.type as ApplicationCommandTypes.CHAT_INPUT | ApplicationCommandTypes.USER | ApplicationCommandTypes.MESSAGE;
+    const typeName = { [ApplicationCommandTypes.CHAT_INPUT]: "Chat Input", [ApplicationCommandTypes.USER]: "User", [ApplicationCommandTypes.MESSAGE]: "Message" }[type];
+    const args = type === ApplicationCommandTypes.CHAT_INPUT ? stringifyArguments(interaction) : null;
+    getLogger("CommandHandler").info(`${typeName} command "${interaction.data.name}" ran by ${interaction.user.tag} (${interaction.user.id})${type === ApplicationCommandTypes.CHAT_INPUT ? ` with ${args === null ? "no arguments" : `the arguments "${args}"`}` : ""}`);
+    const cmd = CommandHandler.getCommand(type, interaction.data.name);
+    if (cmd === null) {
+        await interaction.reply(ephemeral("We couldn't figure out how to execute that command."));
+        return;
+    }
+    if (!await checkRestrictions(cmd, interaction) || !await checkPermissions(client, cmd, interaction) || !await checkCooldown(cmd, interaction)) return;
+
+    const gConfig = cmd.doGuildLookup && inGuild(interaction) ? await GuildConfig.get(interaction.guildID) : null;
+    const uConfig = cmd.doUserLookup ? await UserConfig.get(interaction.user.id) : null;
+    const options = cmd instanceof Command ? await cmd.parseOptions.call(client, interaction as never, cmd as never) : {};
+    const ephemeralUser = uConfig ? uConfig.preferences.ephemeral : await UserConfig.getEphemeral(interaction.user.id);
+    if (!await acknowledge(client, cmd, interaction, ephemeralUser, options)) return;
+
+    const run = cmd instanceof Command
+        ? cmd.run.call(client, interaction as never, options, gConfig, uConfig, cmd)
+        : cmd.run.call(client, interaction as never, gConfig, uConfig, cmd);
+    void run.catch(async (err: unknown) => reportError(client, interaction, err, "command", [
+        `Command: **${interaction.data.name}** (${typeName})`,
+        ...type === ApplicationCommandTypes.CHAT_INPUT ? [`Arguments: ${args ?? "none"}`] : [],
+    ]));
+    if (type === ApplicationCommandTypes.CHAT_INPUT && inGuild(interaction)) await runLeveling(interaction);
+}
+
+async function checkOwner(interaction: ComponentInteraction | ModalSubmitInteraction, user: string | null): Promise<boolean> {
+    if (user === null || user === interaction.user.id) return true;
+    await interaction.reply(ephemeral("H-hey! Run the command yourself if you want to control it.."));
+    return false;
+}
+
+async function checkLocation(interaction: ComponentInteraction | ModalSubmitInteraction, location: ValidLocation): Promise<boolean> {
+    if (location === ValidLocation.BOTH || (location === ValidLocation.GUILD) === inGuild(interaction)) return true;
+    await interaction.reply(ephemeral(`H-hey! This can only be used ${location === ValidLocation.GUILD ? "in a server" : "in my DMs"}..`));
+    return false;
+}
+
+async function runComponent(client: MaidBoye, interaction: ComponentInteraction): Promise<void> {
+    const data = await State.fullDecode(interaction.data.customID);
+    if (!await checkOwner(interaction, data.user)) return;
+    const handler = Handlers.getComponent(data.command, data.action);
+    debug("interactions:components", `Handling component "${data.command ?? "null"}$${data.action}" for ${interaction.user.tag} (${interaction.user.id}) in ${interactionGuildName(interaction)}`);
+    if (handler === null) throw new Error(`No handler for the "${data.command ?? "null"}$${data.action}" component`);
+    if (!await checkLocation(interaction, handler.location)) return;
+    await handler.handle.call(client, interaction, data).catch(async (err: unknown) => reportError(client, interaction, err, "component", [
+        `Command: **${data.command ?? "null"}**`,
+        `Data: \`\`\`json\n${JSON.stringify(data, null, 2)}\`\`\``,
+    ]));
+}
+
+async function runModal(client: MaidBoye, interaction: ModalSubmitInteraction): Promise<void> {
+    const data = await State.fullDecode(interaction.data.customID);
+    if (!await checkOwner(interaction, data.user)) return;
+    const values: Record<string, string | undefined> = {};
+    for (const component of interaction.data.components.getComponents()) {
+        if (component.type === ComponentTypes.TEXT_INPUT) values[component.customID] = component.value;
+    }
+    const handler = Handlers.getModal(data.command, data.action);
+    debug("interactions:modals", `Handling modal "${data.command ?? "null"}$${data.action}" for ${interaction.user.tag} (${interaction.user.id}) in ${interactionGuildName(interaction)}`);
+    if (handler === null) throw new Error(`No handler for the "${data.command ?? "null"}$${data.action}" modal`);
+    if (!await checkLocation(interaction, handler.location)) return;
+    await handler.handle.call(client, interaction, values, data).catch(async (err: unknown) => reportError(client, interaction, err, "modal", [
+        `Command: **${data.command ?? "null"}**`,
+        `Data: \`\`\`json\n${JSON.stringify(data, null, 2)}\`\`\``,
+    ]));
+}
+
+async function runAutocomplete(client: MaidBoye, interaction: AutocompleteInteraction): Promise<void> {
+    const focused = interaction.data.options.getFocused(true);
+    const handler = Handlers.getAutocomplete(interaction.data.name, focused.name);
+    debug("interactions:autocomplete", `Handling autocomplete "${interaction.data.name}$${focused.name}" for ${interaction.user.tag} (${interaction.user.id}) in ${interactionGuildName(interaction)}`);
+    if (handler === null) throw new Error(`No handler for the "${interaction.data.name}$${focused.name}" autocomplete`);
+    if (handler.location === ValidLocation.GUILD && !inGuild(interaction)) {
+        await interaction.result([]);
+        return;
+    }
+    await handler.handle.call(client, interaction, focused).catch(async (err: unknown) => {
+        if (err instanceof DiscordRESTError && err.code === (JSONErrorCodes.UNKNOWN_INTERACTION as number)) return;
+        const code = await handleError(client, err, "autocomplete", [...where(interaction), `Command: **${interaction.data.name}**`, `Focused: **${focused.name}**`, `Value: **${String(focused.value)}**`].join("\n"));
+        await interaction.result([{ name: `An error occurred. Code: ${code}`, value: "invalid" }]).catch(() => null);
+    });
+}
+
+export default defineEvent("interactionCreate", async function interactionCreate(interaction: AnyInteractionGateway) {
+    track("INTERACTION", interaction.type, interaction.type === InteractionTypes.APPLICATION_COMMAND ? interaction.data.type : null);
     switch (interaction.type) {
-        case InteractionTypes.APPLICATION_COMMAND: {
-            switch (interaction.data.type) {
-                case ApplicationCommandTypes.CHAT_INPUT: {
-                    Logger.getLogger("CommandHandler").info(`Command "${interaction.data.name}" ran by ${interaction.user.tag} (${interaction.user.id}) with ${interaction.data.options.raw.length === 0 ? "no arguments" : `the arguments "${stringifyArguments(interaction)!}"`}`);
-                    const cmd = CommandHandler.getCommand("default", interaction.data.name);
-                    if (!cmd) {
-                        return interaction.reply({
-                            content: "We couldn't figure out how to execute that command.",
-                            flags:   MessageFlags.EPHEMERAL
-                        });
-                    }
-
-                    if (!(await processRestrictions.call(this, cmd, interaction))) {
-                        return;
-                    }
-
-                    if ("guildID" in interaction && !Config.developers.includes(interaction.user.id)) {
-                        if (cmd.userPermissions.length !== 0 && interaction.user) {
-                            const missingRequired: Array<PermissionName> = [], missingOptional: Array<PermissionName> = [];
-                            for (const [perm, optional] of cmd.userPermissions) {
-                                if (!interaction.member!.permissions.has(perm)) {
-                                    (optional ? missingOptional : missingRequired).push(perm);
-                                }
-                            }
-
-                            // we don't really use optional permissions, and I have no idea how to display them to the user if we did
-                            if (missingRequired.length !== 0) {
-                                console.log(missingRequired);
-                                return interaction.reply({
-                                    content: `H-hey! You're missing some permissions needed to use that..\n${missingRequired.map(p => `- ${PermissionsByName[p]}`).join("\n")}`,
-                                    flags:   MessageFlags.EPHEMERAL
-                                });
-                            }
-                        }
-
-                        if (cmd.botPermissions.length !== 0 && interaction.guild) {
-                            const missingRequired: Array<PermissionName> = [], missingOptional: Array<PermissionName> = [];
-                            for (const [perm, optional] of cmd.botPermissions) {
-                                // gets narrowed to none after the nullish coalescing
-                                if (!(interaction.appPermissions ?? (interaction as GuildCommandInteraction).channel.permissionsOf(this.user.id)).has(perm)) {
-                                    (optional ? missingOptional : missingRequired).push(perm);
-                                }
-                            }
-                            if (missingRequired.length !== 0) {
-                                return interaction.reply({
-                                    content: `H-hey! I'm missing some permissions needed to use that..\n${missingRequired.map(p => `- ${PermissionsByName[p]}`).join("\n")}`,
-                                    flags:   MessageFlags.EPHEMERAL
-                                });
-                            }
-                        }
-                    }
-
-                    let gConfig: GuildConfig | null = null, uConfig: UserConfig | null = null;
-                    if (cmd.doGuildLookup && "guildID" in interaction) {
-                        gConfig = await GuildConfig.get(interaction.guildID!);
-                    }
-                    if (cmd.doUserLookup) {
-                        uConfig = await UserConfig.get(interaction.user.id);
-                    }
-
-                    const opt = await cmd.parseOptions.call(this, interaction, cmd);
-                    const ephemeralUser = uConfig ? uConfig.preferences.ephemeral : await UserConfig.getEphemeral(interaction.user.id);
-                    const ack = await processAck.call(this, cmd, interaction, ephemeralUser, opt);
-                    if (ack === false) {
-                        return;
-                    }
-
-                    void cmd.run.call(this, interaction, opt as Record<string, never>, gConfig as null, uConfig as null, cmd)
-                        .catch(async err => {
-                            const code =  await ExceptionHandler.handle(err as Error, "command", [
-                                `User: **${interaction.user.tag}** (${interaction.user.id})`,
-                                `Guild: **${interactionGuildName(interaction)}** (${interaction.guildID ?? "DM"})`,
-                                `Channel: **${interactionChannelName(interaction)}** (${interaction.channelID})`,
-                                `Command: **${interaction.data.name}** (Chat Input)`,
-                                `Arguments: ${stringifyArguments(interaction) || "none"}`
-                            ].join("\n"));
-                            await interaction.reply({
-                                content: `H-hey! Something went wrong while executing that command..\nYou can try again, or report it to one of my developers.\n\nCode: \`${code}\`\nSupport Server: <${Config.discordLink}>`,
-                                flags:   MessageFlags.EPHEMERAL
-                            });
-                        });
-                    if ("guildID" in interaction) {
-                        await Leveling.run(interaction as unknown as CommandInteraction<ValidLocation.GUILD>);
-                    }
-                    break;
-                }
-
-                case ApplicationCommandTypes.USER: {
-                    const cmd = CommandHandler.getCommand("user", interaction.data.name);
-                    if (!cmd) {
-                        return interaction.reply({
-                            content: "We couldn't figure out how to execute that command.",
-                            flags:   MessageFlags.EPHEMERAL
-                        });
-                    }
-
-                    if (!(await processRestrictions.call(this, cmd, interaction))) {
-                        return;
-                    }
-
-                    let gConfig: GuildConfig | null = null, uConfig: UserConfig | null = null;
-                    if (cmd.doGuildLookup && interaction.guildID !== undefined) {
-                        gConfig = await GuildConfig.get(interaction.guildID);
-                    }
-                    if (cmd.doUserLookup) {
-                        uConfig = await UserConfig.get(interaction.user.id);
-                    }
-                    const ephemeralUser = uConfig ? uConfig.preferences.ephemeral : await UserConfig.getEphemeral(interaction.user.id);
-                    const ack = await processAck.call(this, cmd, interaction, ephemeralUser);
-                    if (ack === false) {
-                        return;
-                    }
-
-                    // generics do weird things
-                    void cmd.run.call(this, interaction, gConfig as null, uConfig as null, cmd)
-                        .catch(async err => {
-                            const code =  await ExceptionHandler.handle(err as Error, "command", [
-                                `User: **${interaction.user.tag}** (${interaction.user.id})`,
-                                `Guild: **${interactionGuildName(interaction)}** (${interaction.guildID ?? "DM"})`,
-                                `Channel: **${interactionChannelName(interaction)}** (${interaction.channelID})`,
-                                `Command: **${interaction.data.name}** (User)`
-                            ].join("\n"));
-                            await interaction.reply({
-                                content: `H-hey! Something went wrong while executing that command..\nYou can try again, or report it to one of my developers.\n\nCode: \`${code}\`\nSupport Server: <${Config.discordLink}>`,
-                                flags:   MessageFlags.EPHEMERAL
-                            });
-                        });
-                    break;
-                }
-
-                // the above doesn't want to work dynamically
-                case ApplicationCommandTypes.MESSAGE: {
-                    const cmd = CommandHandler.getCommand("message", interaction.data.name);
-                    if (!cmd) {
-                        return interaction.reply({
-                            content: "We couldn't figure out how to execute that command.",
-                            flags:   MessageFlags.EPHEMERAL
-                        });
-                    }
-
-                    if (!(await processRestrictions.call(this, cmd, interaction))) {
-                        return;
-                    }
-
-                    let gConfig: GuildConfig | null = null, uConfig: UserConfig | null = null;
-                    if (cmd.doGuildLookup && interaction.guildID !== undefined) {
-                        gConfig = await GuildConfig.get(interaction.guildID);
-                    }
-                    if (cmd.doUserLookup) {
-                        uConfig = await UserConfig.get(interaction.user.id);
-                    }
-                    const ephemeralUser = uConfig ? uConfig.preferences.ephemeral : await UserConfig.getEphemeral(interaction.user.id);
-                    const ack = await processAck.call(this, cmd, interaction, ephemeralUser);
-                    if (ack === false) {
-                        return;
-                    }
-                    // generics do weird things
-                    void cmd.run.call(this, interaction, gConfig as null, uConfig as null, cmd)
-                        .catch(async err => {
-                            const code =  await ExceptionHandler.handle(err as Error, "command", [
-                                `User: **${interaction.user.tag}** (${interaction.user.id})`,
-                                `Guild: **${interactionGuildName(interaction)}** (${interaction.guildID ?? "DM"})`,
-                                `Channel: **${interactionChannelName(interaction)}** (${interaction.channelID})`,
-                                `Command: **${interaction.data.name}** (Message)`
-                            ].join("\n"));
-                            await interaction.reply({
-                                content: `H-hey! Something went wrong while executing that command..\nYou can try again, or report it to one of my developers.\n\nCode: \`${code}\`\nSupport Server: <${Config.discordLink}>`,
-                                flags:   MessageFlags.EPHEMERAL
-                            });
-                        });
-                    break;
-                }
-            }
-            break;
-        }
-
-        case InteractionTypes.MESSAGE_COMPONENT: {
-            await Components.handleInteraction(interaction);
-            break;
-        }
-
-        case InteractionTypes.APPLICATION_COMMAND_AUTOCOMPLETE: {
-            await Autocomplete.handleInteraction(interaction);
-            break;
-        }
-
-        case InteractionTypes.MODAL_SUBMIT: {
-            await Modals.handleInteraction(interaction);
-            break;
-        }
+        case InteractionTypes.APPLICATION_COMMAND: return runCommand(this, interaction as unknown as CommandInteraction);
+        case InteractionTypes.MESSAGE_COMPONENT: return runComponent(this, interaction as unknown as ComponentInteraction);
+        case InteractionTypes.MODAL_SUBMIT: return runModal(this, interaction as unknown as ModalSubmitInteraction);
+        case InteractionTypes.APPLICATION_COMMAND_AUTOCOMPLETE: return runAutocomplete(this, interaction as unknown as AutocompleteInteraction);
+        default: return undefined;
     }
 });

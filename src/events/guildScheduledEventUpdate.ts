@@ -1,175 +1,29 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { GuildScheduledEventEntityTypeNames, GuildScheduledEventPrivacyLevelNames, GuildScheduledEventStatusNames } from "../util/Names.js";
-import { AuditLogActionTypes, type EmbedOptions } from "oceanic.js";
+import { AuditLogActionTypes, GuildScheduledEventEntityTypes, GuildScheduledEventPrivacyLevels, GuildScheduledEventStatuses } from "oceanic.js";
 
-export default new ClientEvent("guildScheduledEventUpdate", async function guildScheduledEventUpdateEvent(event, oldEvent) {
-    if (oldEvent === null) {
-        return;
-    }
-    const events = await LogEvent.getType(event.guildID, LogEvents.SCHEDULED_EVENT_UPDATE);
-    if (events.length === 0) {
-        return;
-    }
-    const embeds: Array<EmbedOptions> = [];
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { findAuditLogEntry } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { sendLog, UpdateLog } from "../util/Logging.ts";
+import { discordTime } from "../util/Moderation.ts";
+import { enumName } from "../util/Names.ts";
 
-    if (event.channelID !== oldEvent.channelID) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's channel was updated."
-            ])
-            .addField("Old Channel", oldEvent.channelID === null ? "None" : `<#${oldEvent.channelID}>`, false)
-            .addField("New Channel", event.channelID === null ? "None" : `<#${event.channelID}>`, false)
-            .toJSON()
-        );
-    }
+const channel = (id: string | null): string => (id === null ? "None" : `<#${id}>`);
+const time = (value: Date | number | null): string => (value === null ? "None" : discordTime(value, "f"));
 
-    if (event.description !== oldEvent.description) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's description was updated."
-            ])
-            .addField("Old Description", oldEvent.description ?? "None", false)
-            .addField("New Description", event.description ?? "None", false)
-            .toJSON()
-        );
-    }
-
-    if (event.entityMetadata?.location !== oldEvent.entityMetadata?.location) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's location was updated."
-            ])
-            .addField("Old Location", oldEvent.entityMetadata?.location ?? "None", false)
-            .addField("New Location", event.entityMetadata?.location ?? "None", false)
-            .toJSON()
-        );
-    }
-
-    if (event.entityType !== oldEvent.entityType) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's entity type was updated."
-            ])
-            .addField("Old Entity Type", GuildScheduledEventEntityTypeNames[oldEvent.entityType], false)
-            .addField("New Entity Type", GuildScheduledEventEntityTypeNames[event.entityType], false)
-            .toJSON()
-        );
-    }
-
-    if (event.image !== oldEvent.image) {
-        const embed = Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                `This event's cover image was ${event.image === null ? "removed" : "changed"}.`
-            ]);
-        if (event.image) {
-            embed.setImage(event.imageURL()!);
-        }
-        embeds.push(embed.toJSON());
-    }
-
-    if (event.name !== oldEvent.name) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's name was updated."
-            ])
-            .addField("Old Name", oldEvent.name, false)
-            .addField("New Name", event.name, false)
-            .toJSON()
-        );
-    }
-
-    if (event.privacyLevel !== oldEvent.privacyLevel) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's privacy level was updated."
-            ])
-            .addField("Old Privacy Level", GuildScheduledEventPrivacyLevelNames[oldEvent.privacyLevel], false)
-            .addField("New Privacy Level", GuildScheduledEventPrivacyLevelNames[event.privacyLevel], false)
-            .toJSON()
-        );
-    }
-
-    if (event.scheduledEndTime?.getTime() ?? null !== oldEvent.scheduledEndTime) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's end time was updated."
-            ])
-            .addField("Old End Time", oldEvent.scheduledEndTime === null ? "None" : Util.formatDiscordTime(oldEvent.scheduledEndTime, "short-datetime", true), false)
-            .addField("New End Time", event.scheduledEndTime === null ? "None" : Util.formatDiscordTime(event.scheduledEndTime, "short-datetime", true), false)
-            .toJSON()
-        );
-    }
-
-    if (event.scheduledStartTime.getTime() !== oldEvent.scheduledStartTime) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's start time was updated."
-            ])
-            .addField("Old Start Time", oldEvent.scheduledStartTime === null ? "None" : Util.formatDiscordTime(oldEvent.scheduledStartTime, "short-datetime", true), false)
-            .addField("New Start Time", event.scheduledStartTime === null ? "None" : Util.formatDiscordTime(event.scheduledStartTime, "short-datetime", true), false)
-            .toJSON()
-        );
-    }
-
-    if (event.status !== oldEvent.status) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Scheduled Event Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `Event: **${event.name}** (${event.id})`,
-                "This event's status was updated."
-            ])
-            .addField("Old Status", GuildScheduledEventStatusNames[oldEvent.status], false)
-            .addField("New Status", GuildScheduledEventStatusNames[event.status], false)
-            .toJSON()
-        );
-    }
-
-    if (event.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(event.guild, AuditLogActionTypes.GUILD_SCHEDULED_EVENT_UPDATE, e => e.targetID === event.id);
-        if (entry?.user && entry.isRecent) {
-            const embed = Util.makeEmbed(true)
-                .setTitle("Scheduled Event Update: Blame")
-                .setColor(Colors.gold)
-                .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-            embeds.push(embed.toJSON());
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+export default defineEvent("guildScheduledEventUpdate", async function guildScheduledEventUpdateEvent(event, oldEvent) {
+    if (oldEvent === null) return;
+    await sendLog(this, event.guildID, LogEvents.SCHEDULED_EVENT_UPDATE, async () => {
+        const log = new UpdateLog("Scheduled Event Updated", "event", `Event: **${event.name}** (${event.id})`);
+        log.change("channel", channel(oldEvent.channelID), channel(event.channelID));
+        log.change("description", oldEvent.description ?? "None", event.description ?? "None");
+        log.change("location", oldEvent.entityMetadata?.location ?? "None", event.entityMetadata?.location ?? "None");
+        log.change("entity type", enumName(GuildScheduledEventEntityTypes, oldEvent.entityType), enumName(GuildScheduledEventEntityTypes, event.entityType));
+        if (event.image !== oldEvent.image) log.add(`This event's cover image was ${event.image === null ? "removed" : "changed"}.`, [], { image: event.imageURL() ?? undefined });
+        log.change("name", oldEvent.name, event.name);
+        log.change("privacy level", enumName(GuildScheduledEventPrivacyLevels, oldEvent.privacyLevel), enumName(GuildScheduledEventPrivacyLevels, event.privacyLevel));
+        log.change("end time", time(oldEvent.scheduledEndTime), time(event.scheduledEndTime));
+        log.change("start time", time(oldEvent.scheduledStartTime), time(event.scheduledStartTime));
+        log.change("status", enumName(GuildScheduledEventStatuses, oldEvent.status), enumName(GuildScheduledEventStatuses, event.status));
+        return log.finish(async () => findAuditLogEntry(event.guild, AuditLogActionTypes.GUILD_SCHEDULED_EVENT_UPDATE, entry => entry.targetID === event.id));
+    });
 });

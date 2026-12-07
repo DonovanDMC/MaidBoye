@@ -1,0 +1,50 @@
+import Config from "../config/Config.ts";
+
+import { getLogger } from "./Logger.ts";
+
+import type MaidBoye from "../Client.ts";
+
+const log = getLogger("BotLists");
+const INTERVAL = 15 * 60_000;
+
+interface Stats { guilds: number; shardCount: number; shards: Array<number> }
+interface List { body: (stats: Stats) => object; name: string; token: string | null; url: string }
+
+function lists(id: string): Array<List> {
+    const { topgg, discordBotList, discordList, discordBotsGG } = Config.botLists;
+    return [
+        { name: "top.gg", token: topgg, url: `https://top.gg/api/bots/${id}/stats`, body: s => ({ server_count: s.guilds, shard_count: s.shardCount, shards: s.shards }) },
+        { name: "discordbotlist.com", token: discordBotList, url: `https://discordbotlist.com/api/v1/bots/${id}/stats`, body: s => ({ guilds: s.guilds }) },
+        { name: "discordlist.gg", token: discordList, url: `https://api.discordlist.gg/v0/bots/${id}/guilds`, body: s => ({ count: s.guilds }) },
+        { name: "discord.bots.gg", token: discordBotsGG, url: `https://discord.bots.gg/api/v1/bots/${id}/stats`, body: s => ({ guildCount: s.guilds, shardCount: s.shardCount }) },
+    ];
+}
+
+export async function postBotListStats(client: MaidBoye): Promise<void> {
+    const stats: Stats = {
+        guilds: client.guilds.size,
+        shardCount: client.shards.size,
+        shards: client.shards.map(shard => client.guilds.filter(guild => guild.shard.id === shard.id).length),
+    };
+    await Promise.all(lists(client.user.id).filter(list => list.token !== null).map(async (list) => {
+        const res = await fetch(list.url, {
+            method: "POST",
+            headers: { "Authorization": list.token!, "Content-Type": "application/json", "User-Agent": Config.userAgent },
+            body: JSON.stringify(list.body(stats)),
+            signal: AbortSignal.timeout(15_000),
+        }).catch((err: unknown) => {
+            log.warn(`Failed to post to ${list.name}:`, err);
+            return null;
+        });
+        if (res && !res.ok) log.warn(`${list.name} responded with ${res.status} ${res.statusText}`);
+    }));
+}
+
+let started = false;
+export function startBotLists(client: MaidBoye): void {
+    if (started || Config.development) return;
+    started = true;
+    const post = (): void => void postBotListStats(client).catch((err: unknown) => { log.error("Posting the stats failed:", err); });
+    post();
+    setInterval(post, INTERVAL);
+}

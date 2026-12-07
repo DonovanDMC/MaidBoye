@@ -1,24 +1,19 @@
-import type { AnyAutocompleteFocus } from "../index.js";
-import type { AutocompleteInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import BaseAutocomplete from "../structure/BaseAutocomplete.js";
-import { LogCategories, LogEvents } from "../../../db/Models/LogEvent.js";
-import Util from "../../../util/Util.js";
-import FuzzySearch from "fuzzy-search";
-import assert from "node:assert";
+import { LogCategories, LogEvents } from "../../../db/Models/LogEvent.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineAutocomplete } from "../../../util/interactions/Handlers.ts";
+import { eventName } from "../../applicationCommands/util/logging.ts";
 
-export default class LoggingEventAutocomplete extends BaseAutocomplete {
-    command = "logging";
-    option = "event";
-
-    override async handleGuild(interaction: AutocompleteInteraction<ValidLocation.GUILD>, focused: AnyAutocompleteFocus) {
-        assert(typeof focused.value === "string");
+export default defineAutocomplete<ValidLocation.GUILD>({
+    command: "logging",
+    option: "event",
+    location: ValidLocation.GUILD,
+    async handle(interaction, focused) {
         const category = interaction.data.options.getString<keyof typeof LogCategories>("category");
-        if (!category) {
-            return interaction.reply([
-                { name: "Select a category first.", value: "ALL" }
-            ]);
+        if (!category || !Object.hasOwn(LogCategories, category)) {
+            await interaction.result([{ name: "Select a category first.", value: "ALL" }]);
+            return;
         }
-        const search = new FuzzySearch(LogCategories[category].map(event => ({ name: Util.readableConstant(LogEvents[event]), value: LogEvents[event] })), ["name"]);
-        return interaction.reply(search.search(focused.value));
-    }
-}
+        const typed = String(focused.value).toLowerCase();
+        await interaction.result(LogCategories[category].map(event => ({ name: eventName(event), value: LogEvents[event] })).filter(choice => choice.name.toLowerCase().includes(typed)).slice(0, 25));
+    },
+});

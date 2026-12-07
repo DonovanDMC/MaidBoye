@@ -1,42 +1,58 @@
-const initTime = process.hrtime.bigint();
-/// <reference path="./util/@types/util.d.ts" />
-import "./util/MonkeyPatch.js";
-import MaidBoye from "./main.js";
-import Config from "./config/index.js";
-import Logger from "@uwu-codes/logger";
-import { Time } from "@uwu-codes/utils";
-import StatusServer, { type AnyServer } from "@uwu-codes/status-server";
-Logger._saveToRotatingFile(Config.logsDirectory);
+import { startAPI, stopAPI } from "./api/index.ts";
+import MaidBoye from "./Client.ts";
+import Config from "./config/Config.ts";
+import DB from "./db/DB.ts";
+import Redis from "./db/Redis.ts";
+import { captureError, startErrorReporting } from "./util/ErrorReporting.ts";
+import { getLogger, startLogging } from "./util/Logger.ts";
+import { dateToReadable, elapsed, now } from "./util/Time.ts";
+import { stopTimedModeration } from "./util/TimedModeration.ts";
 
-const bot = new MaidBoye(initTime);
-await bot.rest.getBotGateway().then(function preLaunchInfo({ sessionStartLimit: { remaining, total, resetAfter }, shards }) {
-    Logger.getLogger("Launch").info(`Mode: ${Config.isDevelopment ? "BETA" : "PROD"} | CWD: ${process.cwd()} | PID: ${process.pid}`);
-    Logger.getLogger("Launch").info(`Session Limits: ${remaining}/${total} - Reset: ${Time.dateToReadable(new Date(Date.now() + resetAfter))} | Recommended Shards: ${shards}`);
-    Logger.getLogger("Launch").info("Node Version:", process.version);
-    Logger.getLogger("Launch").info(`Platform: ${process.platform} (Manager: ${Config.isDocker ? "Docker" : "None"})`);
-    return bot.launch();
+const log = getLogger("Launch");
+
+Config.onUnusedEnv((name) => {
+    console.warn(`Unused config variable: ${name}`);
 });
+Config.ensureRequiredSet();
+await startLogging();
+startErrorReporting();
 
 process
-    .on("uncaughtException", err => Logger.getLogger("Uncaught Exception").error(err))
-    .on("unhandledRejection", (r, p) => {
-        console.error(r, p);
-        Logger.getLogger("Unhandled Rejection | Reason").error(r);
-        Logger.getLogger("Unhandled Rejection | Promise").error(p);
+    .on("uncaughtException", (err) => {
+        getLogger("Uncaught Exception").error(err);
+        captureError(err, "uncaughtException");
     })
-    .once("SIGINT", () => {
-        bot.shutdown();
-        statusServer?.close();
-        process.kill(process.pid, "SIGINT");
-    })
-    .once("SIGTERM", () => {
-        bot.shutdown();
-        statusServer?.close();
-        process.kill(process.pid, "SIGTERM");
+    .on("unhandledRejection", (reason) => {
+        getLogger("Unhandled Rejection").error(reason);
+        captureError(reason, "unhandledRejection");
     });
 
-let statusServer: AnyServer | undefined;
+log.info(`MaidBoye ${Config.version} (${Config.gitCommit}) | Mode: ${Config.development ? "development" : "production"} | PID: ${process.pid} | Bun ${Bun.version}`);
 
-if (Config.isDocker) {
-    statusServer = StatusServer(() => bot.ready);
+let start = now();
+await DB`SELECT 1`;
+getLogger("Postgres").debug(`Connected in ${elapsed(start)}`);
+start = now();
+await Redis.connect();
+getLogger("Redis").debug(`Connected in ${elapsed(start)}`);
+
+const client = new MaidBoye();
+const { sessionStartLimit: { remaining, total, resetAfter }, shards } = await client.rest.getBotGateway();
+log.info(`Session limits: ${remaining}/${total}, resets ${dateToReadable(new Date(Date.now() + resetAfter))} | Recommended shards: ${shards}`);
+
+let stopping = false;
+async function shutdown(signal: string): Promise<void> {
+    if (stopping) return;
+    stopping = true;
+    log.info(`Got ${signal}, shutting down`);
+    stopTimedModeration();
+    client.disconnect(false);
+    await stopAPI();
+    await DB.close();
+    Redis.close();
+    process.exit(0);
 }
+process.on("SIGINT", () => void shutdown("SIGINT")).on("SIGTERM", () => void shutdown("SIGTERM"));
+
+startAPI(client);
+await client.launch();

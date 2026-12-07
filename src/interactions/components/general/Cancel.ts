@@ -1,14 +1,10 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import Util from "../../../util/Util.js";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
 
-export default class CancelComponent extends BaseComponent {
-    action = "cancel";
-    command = null;
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    protected override async handle(interaction: ComponentInteraction, data: BaseState) {
-        await interaction.editParent(Util.replaceContent({ content: "Action cancelled." }));
-    }
-}
+export default defineComponent({
+    command: null,
+    action: "cancel",
+    async handle(interaction) {
+        await interaction.editParent(replaceContent({ content: "Action cancelled." }));
+    },
+});

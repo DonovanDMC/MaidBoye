@@ -1,23 +1,25 @@
-import LogEvent, { LogEvents } from "../../../db/Models/LogEvent.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import LogEvent from "../../../db/Models/LogEvent.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
+import { eventName } from "../../applicationCommands/util/logging.ts";
 
-export default class LoggingRemoveComponent extends BaseComponent {
-    action = "remove";
-    command = "logging";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { entry }: BaseState & { entry: string; }) {
-        const event = await LogEvent.get(entry);
-        if (!event) {
-            return interaction.editParent(Util.replaceContent({
-                content: "Something broke.."
-            }));
+export default defineComponent<ValidLocation.GUILD, { entry: string }>({
+    command: "logging",
+    action: "remove",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { entry: id }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            return;
         }
-        await event.delete();
-        return interaction.editParent(Util.replaceContent({
-            content: `Removed logging of **${Util.readableConstant(LogEvents[event.event])}** in <#${event.channelID}>.`
-        }));
-    }
-}
+        const entry = await LogEvent.getForGuild(interaction.guildID, id);
+        if (entry === null) {
+            await interaction.editParent(replaceContent({ content: "H-hey! That entry doesn't exist anymore.." }));
+            return;
+        }
+        await entry.delete();
+        await interaction.editParent(replaceContent({ content: `Removed logging of **${eventName(entry.event)}** in <#${entry.channelID}>.` }));
+    },
+});

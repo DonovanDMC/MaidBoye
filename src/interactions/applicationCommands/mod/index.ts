@@ -1,6 +1,6 @@
-import Config from "../../../config/index.js";
-import Category from "../../../util/cmd/Category.js";
+import Category from "../../../util/cmd/Category.ts";
+import { emojis } from "../../../util/Constants.ts";
 
 export default new Category("mod", import.meta.url)
-    .setDisplayName("Moderation", Config.emojis.default.mod, Config.emojis.custom.mod)
+    .setDisplayName("Moderation", emojis.default.mod, emojis.custom.mod)
     .setDescription("Some moderation utilities for your server");

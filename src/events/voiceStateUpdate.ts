@@ -1,157 +1,30 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import type { EmbedField, EmbedOptions } from "oceanic.js";
+import { AuditLogActionTypes, type EmbedOptions } from "oceanic.js";
 
-export default new ClientEvent("voiceStateUpdate", async function voiceStateUpdateEvent(member, oldState) {
-    if (oldState === null || member.voiceState === null) {
-        return;
-    }
-    const events = await LogEvent.getType(member.guildID, LogEvents.VOICE_STATE_UPDATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { addBlame, findAuditLogEntry, hasChange } from "../util/AuditLog.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLog } from "../util/Logging.ts";
 
-    const embeds: Array<EmbedOptions> = [];
-
-    let deafIndex = -1, muteIndex = -1;
-    if (member.voiceState.deaf !== oldState.deaf) {
-        deafIndex = embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member was ${member.voiceState.deaf ? "deafened" : "undeafened"}.`
-            ])
-            .toJSON()
-        ) - 1;
-    }
-
-    if (member.voiceState.mute !== oldState.mute) {
-        muteIndex = embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member was ${member.voiceState.mute ? "muted" : "unmuted"}.`
-            ])
-            .toJSON()
-        ) - 1;
-    }
-
-    if (member.voiceState.requestToSpeakTimestamp !== oldState.requestToSpeakTimestamp) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member ${member.voiceState.requestToSpeakTimestamp ? "requested" : "cancelled their request"} to speak.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (member.voiceState.selfDeaf !== oldState.selfDeaf) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member ${member.voiceState.selfDeaf ? "deafened" : "undeafened"} themselves.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (member.voiceState.selfMute !== oldState.selfMute) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member ${member.voiceState.selfMute ? "muted" : "unmuted"} themselves.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (member.voiceState.selfStream !== oldState.selfStream) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member ${member.voiceState.selfStream ? "started" : "stopped"} streaming.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (member.voiceState.selfVideo !== oldState.selfVideo) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member ${member.voiceState.selfVideo ? "started" : "stopped"} sharing their camera.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (member.voiceState.suppress !== oldState.suppress) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Voice State Update")
-            .setColor(Colors.green)
-            .setDescription([
-                `Member: **${member.tag}** (${member.id})`,
-                `This member was ${member.voiceState.suppress ? "suppressed" : "unsuppressed"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if ((deafIndex !== -1 || muteIndex !== -1) && member.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entryDeaf = member.guild.auditLogEntries.find(e => e.targetID === member.id && e.changes?.find(c => c.key === "deaf" && c.new_value === member.voiceState?.deaf && c.old_value === oldState.deaf));
-        const entryMute = member.guild.auditLogEntries.find(e => e.targetID === member.id && e.changes?.find(c => c.key === "mute" && c.new_value === member.voiceState?.mute && c.old_value === oldState.mute));
-
-        if (deafIndex !== -1 && entryDeaf?.user && (entryDeaf.createdAt.getTime() + 5e3) > Date.now()) {
-            const fields: Array<EmbedField> = [];
-            fields.push({
-                name:   "Blame",
-                value:  `**${entryDeaf.user.tag}** (${entryDeaf.user.mention})`,
-                inline: false
-            });
-            if (entryDeaf.reason) {
-                fields.push({
-                    name:   "Reason",
-                    value:  entryDeaf.reason,
-                    inline: false
-                });
-            }
-            embeds[deafIndex].fields!.push(...fields);
+export default defineEvent("voiceStateUpdate", async function voiceStateUpdateEvent(member, oldState) {
+    const state = member.voiceState;
+    if (oldState === null || state?.channelID !== oldState.channelID) return;
+    await sendLog(this, member.guildID, LogEvents.VOICE_STATE_UPDATE, async () => {
+        const embed = (text: string): ReturnType<typeof makeEmbed> => makeEmbed(true).setTitle("Voice State Update").setColor(Colors.gold).setDescription([`Member: **${member.tag}** (<@${member.id}>)`, text]);
+        const embeds: Array<EmbedOptions> = [];
+        for (const key of ["deaf", "mute"] as const) {
+            if (state[key] === oldState[key]) continue;
+            const entry = await findAuditLogEntry(member.guild, AuditLogActionTypes.MEMBER_UPDATE, e => e.targetID === member.id && hasChange(e, key, state[key]));
+            embeds.push(addBlame(embed(`This member was ${key === "deaf" ? (state.deaf ? "deafened" : "undeafened") : (state.mute ? "muted" : "unmuted")}.`), entry).toJSON());
         }
-
-        if (muteIndex !== -1 && entryMute?.user && (entryMute.createdAt.getTime() + 5e3) > Date.now()) {
-            const fields: Array<EmbedField> = [];
-            fields.push({
-                name:   "Blame",
-                value:  `**${entryMute.user.tag}** (${entryMute.user.mention})`,
-                inline: false
-            });
-            if (entryMute.reason) {
-                fields.push({
-                    name:   "Reason",
-                    value:  entryMute.reason,
-                    inline: false
-                });
-            }
-            embeds[deafIndex].fields!.push(...fields);
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+        const requested = state.requestToSpeakTimestamp?.getTime() ?? null;
+        if (requested !== oldState.requestToSpeakTimestamp) embeds.push(embed(`This member ${requested === null ? "cancelled their request" : "requested"} to speak.`).toJSON());
+        if (state.selfDeaf !== oldState.selfDeaf) embeds.push(embed(`This member ${state.selfDeaf ? "deafened" : "undeafened"} themselves.`).toJSON());
+        if (state.selfMute !== oldState.selfMute) embeds.push(embed(`This member ${state.selfMute ? "muted" : "unmuted"} themselves.`).toJSON());
+        if (state.selfStream !== oldState.selfStream) embeds.push(embed(`This member ${state.selfStream ? "started" : "stopped"} streaming.`).toJSON());
+        if (state.selfVideo !== oldState.selfVideo) embeds.push(embed(`This member ${state.selfVideo ? "started" : "stopped"} sharing their camera.`).toJSON());
+        if (state.suppress !== oldState.suppress) embeds.push(embed(`This member was ${state.suppress ? "suppressed" : "unsuppressed"}.`).toJSON());
+        return { embeds };
+    });
 });

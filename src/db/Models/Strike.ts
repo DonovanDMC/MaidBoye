@@ -1,9 +1,11 @@
-import GuildConfig from "./GuildConfig.js";
-import db, { type CountResult } from "../index.js";
-import type MaidBoye from "../../main.js";
-import { Strings } from "@uwu-codes/utils";
-import assert from "node:assert";
+import { readableConstant } from "../../util/Strings.ts";
+import DB from "../DB.ts";
 
+import GuildConfig from "./GuildConfig.ts";
+import { deleteRow, getRow, insertRow, type Order, order } from "./Model.ts";
+
+import type MaidBoye from "../../Client.ts";
+import type { Guild, User } from "oceanic.js";
 
 export interface StrikeData {
     amount: number;
@@ -11,27 +13,23 @@ export interface StrikeData {
     created_at: Date;
     guild_id: string;
     id: string;
-    type: number;
+    type: StrikeType;
     updated_at: Date | null;
     user_id: string;
 }
-export type StrikeCreationRequired = Pick<StrikeData, "id" | "guild_id" | "user_id" | "blame_id" | "type">;
-export type StrikeCreationIgnored = "created_at" | "updated_at";
-export type StrikeUpdateIgnored = "id" | "created_at" | "updated_at";
-export type StrikeCreationData = StrikeCreationRequired & Partial<Omit<StrikeData, keyof StrikeCreationRequired | StrikeCreationIgnored>>;
-export type StrikeUpdateData = Partial<Omit<StrikeData, StrikeUpdateIgnored>>;
+export type StrikeCreationData = Pick<StrikeData, "id" | "guild_id" | "user_id" | "blame_id" | "type"> & Partial<Pick<StrikeData, "amount">>;
+
 export enum StrikeType {
-    STRIKE  = 0,
-    BAN     = 1,
+    STRIKE = 0,
+    BAN = 1,
     SOFTBAN = 2,
-    MUTE    = 3,
-    KICK    = 4,
-    WARNING = 5
+    MUTE = 3,
+    KICK = 4,
+    WARNING = 5,
 }
 
 export default class Strike {
     static TABLE = "strikes";
-    _data: StrikeData;
     amount: number;
     blameID: string | null;
     createdAt: Date;
@@ -41,66 +39,57 @@ export default class Strike {
     updatedAt: Date | null;
     userID: string;
     constructor(data: StrikeData) {
-        assert(data && data.id, "invalid id found in Strike");
         this.id = data.id;
-        this.load(data);
+        this.amount = data.amount;
+        this.blameID = data.blame_id;
+        this.createdAt = data.created_at;
+        this.guildID = data.guild_id;
+        this.type = data.type;
+        this.updatedAt = data.updated_at;
+        this.userID = data.user_id;
     }
 
-    static async create(data: StrikeCreationData) {
+    static async create(data: StrikeCreationData): Promise<Strike> {
         await GuildConfig.ensureExists(data.guild_id);
-        const res = await db.insert<string>(this.TABLE, data);
-        const createdObject = await this.get(res);
-        assert(createdObject !== null, "failed to create new Strike object");
-        return createdObject;
+        return new Strike((await insertRow<StrikeData>(this.TABLE, data))!);
     }
 
-    static async delete(id: string) {
-        return db.delete(this.TABLE, id);
+    static async delete(id: string): Promise<boolean> {
+        return deleteRow(this.TABLE, id);
     }
 
-    static async get(id: string) {
-        const { rows: [res] } = await db.query<StrikeData>(`SELECT * FROM ${this.TABLE} WHERE id = $1`, [id]);
-        return res ? new Strike(res) : null;
+    static async get(id: string): Promise<Strike | null> {
+        const row = await getRow<StrikeData>(this.TABLE, id);
+        return row ? new Strike(row) : null;
     }
 
-    static async getCountForUser(guild: string, user: string) {
-        const { rows: [{ count }] } = await db.query<CountResult>(`SELECT COUNT(*) FROM ${this.TABLE} WHERE guild_id = $1 AND user_id = $2`, [guild, user]);
+    static async getCountForUser(guild: string, user: string): Promise<number> {
+        const [{ count }] = await DB<[{ count: string }]>`SELECT COUNT(*) FROM strikes WHERE guild_id = ${guild} AND user_id = ${user}`;
         return Number(count);
     }
 
-    static async getForUser(guild: string, user: string, order: "ASC" | "DESC" = "ASC") {
-        const { rows: res } = await db.query<StrikeData>(`SELECT * FROM ${this.TABLE} WHERE guild_id = $1 AND user_id = $2 ORDER BY created_at ${order}`, [guild, user]);
-        return res.map(r => new Strike(r));
+    static async getForUser(guild: string, user: string, direction: Order = "ASC"): Promise<Array<Strike>> {
+        const rows = await DB<Array<StrikeData>>`SELECT * FROM strikes WHERE guild_id = ${guild} AND user_id = ${user} ORDER BY created_at ${order(direction)}`;
+        return rows.map(row => new Strike(row));
     }
 
-    get typeName() {
-        return Strings.ucwords(StrikeType[this.type].replaceAll("_", " "));
+    get typeName(): string {
+        return readableConstant(StrikeType[this.type]);
     }
 
-    private load(data: StrikeData) {
-        this._data       = data;
-        this.amount    = data.amount;
-        this.blameID   = data.blame_id;
-        this.createdAt = data.created_at;
-        this.guildID   = data.guild_id;
-        this.type      = data.type;
-        this.updatedAt = data.updated_at;
-        this.userID    = data.user_id;
-    }
-
-    async delete() {
+    async delete(): Promise<boolean> {
         return Strike.delete(this.id);
     }
 
-    async getBlame(client: MaidBoye) {
+    async getBlame(client: MaidBoye): Promise<User | null> {
         return this.blameID === null ? null : client.getUser(this.blameID);
     }
 
-    async getGuild(client: MaidBoye) {
+    getGuild(client: MaidBoye): Guild | undefined {
         return client.guilds.get(this.guildID);
     }
 
-    async getUser(client: MaidBoye) {
+    async getUser(client: MaidBoye): Promise<User | null> {
         return client.getUser(this.userID);
     }
 }

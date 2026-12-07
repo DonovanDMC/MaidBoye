@@ -1,33 +1,18 @@
-import { mainMenu, modHistory, strikeHistory, warningHistory } from "../../applicationCommands/mod/inspect.js";
-import type MaidBoye from "../../../main.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { inspectSection, type Section } from "../../applicationCommands/mod/inspect.ts";
 
-export default class InspectNavComponent extends BaseComponent {
-    action = "nav";
-    command = "inspect";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { page, section, target }: BaseState & { page: number; section: "menu" | "strikes" | "mod" | "warnings"; target: string; }) {
-        const client = interaction.client as MaidBoye;
-        const user = await client.getUser(target);
+export default defineComponent<ValidLocation.GUILD, { page?: number; section: Section; target: string }>({
+    command: "inspect",
+    action: "nav",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { page, section, target }) {
+        const user = await this.getUser(target);
         if (user === null) {
-            return interaction.editParent({ content: "H-hey! I couldn't find the user.." });
+            await interaction.editParent(replaceContent({ content: "H-hey! I couldn't find the user.." }));
+            return;
         }
-
-        switch (section) {
-            case "strikes": {
-                return strikeHistory.call(client, interaction, user, page);
-            }
-            case "mod": {
-                return modHistory.call(client, interaction, user, page);
-            }
-            case "warnings": {
-                return warningHistory.call(client, interaction, user, page);
-            }
-            case "menu": {
-                return mainMenu.call(client, interaction, user);
-            }
-        }
-    }
-}
+        await interaction.editParent(await inspectSection(this, interaction.member, user, section, page));
+    },
+});

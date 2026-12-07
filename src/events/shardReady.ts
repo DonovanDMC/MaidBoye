@@ -1,23 +1,10 @@
-import ClientEvent from "../util/ClientEvent.js";
-import StatsHandler from "../util/StatsHandler.js";
-import WebhookHandler from "../util/handlers/WebhookHandler.js";
-import { Colors } from "../util/Constants.js";
-import Config from "../config/index.js";
-import Logger from "@uwu-codes/logger";
-import { EmbedBuilder } from "@oceanicjs/builders";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { shardStatus } from "../util/handlers/ShardStatus.ts";
+import { getLogger } from "../util/Logger.ts";
+import { track } from "../util/Stats.ts";
 
-export default new ClientEvent("shardReady", async function shardReadyEvent(id) {
-    Logger.info(`Shard #${id} Ready`);
-    StatsHandler.track("SHARD_READY", id);
-    if (!Config.isDevelopment) {
-        await WebhookHandler.execute("status", {
-            embeds: new EmbedBuilder()
-                .setTitle("Shard Ready")
-                .setDescription(`Shard #${id} is ready.`)
-                .setFooter(`Shard ${id + 1}/${this.shards.size}`, Config.botIcon)
-                .setTimestamp(new Date().toISOString())
-                .setColor(Colors.green)
-                .toJSON(true)
-        });
-    }
+export default defineEvent("shardReady", async function shardReadyEvent(shard) {
+    getLogger("Shards").info(`Shard #${shard.id} Ready`);
+    track("SHARD_READY", shard.id);
+    await shardStatus(this, shard.id, "Ready");
 });

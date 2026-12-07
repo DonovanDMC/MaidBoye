@@ -1,16 +1,9 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
 
-export default class PartialExitComponent extends BaseComponent {
-    action = "partial-exit";
-    command = null;
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    protected override async handle(interaction: ComponentInteraction, data: BaseState) {
-        return interaction.editParent({
-            // only remove the last row, which in this case has the exit
-            components: interaction.message.components?.slice(0, -1) ?? []
-        });
-    }
-}
+export default defineComponent({
+    command: null,
+    action: "partial-exit",
+    async handle(interaction) {
+        await interaction.editParent({ components: interaction.message.components.slice(0, -1) });
+    },
+});

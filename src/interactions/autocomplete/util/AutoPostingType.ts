@@ -1,24 +1,19 @@
-import type { AnyAutocompleteFocus } from "../index.js";
-import type { AutocompleteInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import BaseAutocomplete from "../structure/BaseAutocomplete.js";
-import Util from "../../../util/Util.js";
-import { AutoPostingCategories, AutoPostingTypes } from "../../../db/Models/AutoPostingEntry.js";
-import FuzzySearch from "fuzzy-search";
-import assert from "node:assert";
+import { AutoPostingCategories, AutoPostingTypes } from "../../../db/Models/AutoPostingEntry.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineAutocomplete } from "../../../util/interactions/Handlers.ts";
+import { typeName } from "../../applicationCommands/util/autoposting.ts";
 
-export default class AutoPostingTypeAutocomplete extends BaseAutocomplete {
-    command = "autoposting";
-    option = "type";
-
-    override async handleGuild(interaction: AutocompleteInteraction<ValidLocation.GUILD>, focused: AnyAutocompleteFocus) {
-        assert(typeof focused.value === "string");
+export default defineAutocomplete<ValidLocation.GUILD>({
+    command: "autoposting",
+    option: "type",
+    location: ValidLocation.GUILD,
+    async handle(interaction, focused) {
         const category = interaction.data.options.getString<keyof typeof AutoPostingCategories>("category");
-        if (!category) {
-            return interaction.reply([
-                { name: "Select a category first.", value: AutoPostingTypes[AutoPostingTypes.RED_PANDA] }
-            ]);
+        if (!category || !Object.hasOwn(AutoPostingCategories, category)) {
+            await interaction.result([{ name: "Select a category first.", value: AutoPostingTypes[AutoPostingTypes.RED_PANDA] }]);
+            return;
         }
-        const search = new FuzzySearch(AutoPostingCategories[category].map(event => ({ name: Util.readableConstant(AutoPostingTypes[event]), value: AutoPostingTypes[event] })), ["name"]);
-        return interaction.reply(search.search(focused.value));
-    }
-}
+        const typed = String(focused.value).toLowerCase();
+        await interaction.result(AutoPostingCategories[category].map(type => ({ name: typeName(type), value: AutoPostingTypes[type] })).filter(choice => choice.name.toLowerCase().includes(typed)).slice(0, 25));
+    },
+});

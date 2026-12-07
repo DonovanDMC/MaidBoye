@@ -1,20 +1,20 @@
-import LogEvent from "../../../db/Models/LogEvent.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import LogEvent from "../../../db/Models/LogEvent.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
 
-export default class LoggingClearComponent extends BaseComponent {
-    action = "clear";
-    command = "logging";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { channel }: BaseState & { channel: string | null; }) {
-        const events = (await LogEvent.getAll(interaction.guild.id)).filter(ev => channel ? ev.channelID === channel : true);
-        for (const ev of events) {
-            await ev.delete();
+export default defineComponent<ValidLocation.GUILD, { channel: string | null }>({
+    command: "logging",
+    action: "clear",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { channel }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            return;
         }
-        return interaction.editParent(Util.replaceContent({
-            content: `Removed ${events.length} logging entries${channel ? ` for <#${channel}>` : ""}.`
-        }));
-    }
-}
+        const entries = (await LogEvent.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);
+        for (const entry of entries) await entry.delete();
+        await interaction.editParent(replaceContent({ content: `Removed ${entries.length} logging entries${channel ? ` for <#${channel}>` : ""}.` }));
+    },
+});

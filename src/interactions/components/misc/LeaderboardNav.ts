@@ -1,15 +1,12 @@
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import { getPage } from "../../applicationCommands/misc/leaderboard.js";
-import type MaidBoye from "../../../main.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { getPage, type LeaderboardType } from "../../applicationCommands/misc/leaderboard.ts";
 
-export default class LeaderboardNavComponent extends BaseComponent {
-    action = "nav";
-    command = "leaderboard";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { page, type }: BaseState & { page: number; type: "server" | "global"; }) {
-        const content = await getPage.call(interaction.client as MaidBoye, interaction, type, page);
-        return interaction.editParent(content);
-    }
-}
+export default defineComponent<ValidLocation.GUILD, { page: number; type: LeaderboardType }>({
+    command: "leaderboard",
+    action: "nav",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { page, type }) {
+        await interaction.editParent(await getPage.call(this, interaction, type, page));
+    },
+});

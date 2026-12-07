@@ -1,31 +1,16 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import type { BaseState } from "../../../util/State.js";
-import UserConfig from "../../../db/Models/UserConfig.js";
+import UserConfig from "../../../db/Models/UserConfig.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
 
-export default class DivorceYesComponent extends BaseComponent {
-    action = "yes";
-    command = "divorce";
+import type { ValidLocation } from "../../../util/cmd/Command.ts";
 
-    protected override async handle(interaction: ComponentInteraction, data: BaseState & { dUser: string; }) {
-        const user = await UserConfig.get(interaction.user.id);
-        const dUser = await UserConfig.get(data.dUser);
-        if (!user.marriagePartners.includes(data.dUser)) {
-            if (dUser.marriagePartners.includes(interaction.user.id)) {
-                await dUser.edit({ marriage_partners: dUser.marriagePartners.filter(p => p !== interaction.user.id) });
-            }
-            await interaction.reply({ content: "Something's not right here.. Maybe they already divorced you, or you already divorced them?" });
-            return;
-        }
-        if (!dUser.marriagePartners.includes(interaction.user.id)) {
-            if (user.marriagePartners.includes(data.dUser)) {
-                await user.edit({ marriage_partners: user.marriagePartners.filter(p => p !== data.dUser) });
-            }
-            await interaction.reply({ content: "Something's not right here.. Maybe they already divorced you, or you already divorced them?" });
-            return;
-        }
-        await user.edit({ marriage_partners: user.marriagePartners.filter(p => p !== data.dUser) });
-        await dUser.edit({ marriage_partners: dUser.marriagePartners.filter(p => p !== interaction.user.id) });
-        await interaction.reply({ content: `You've successfully divorced <@!${data.dUser}>.` });
-    }
-}
+export default defineComponent<ValidLocation.BOTH, { dUser: string }>({
+    command: "divorce",
+    action: "yes",
+    async handle(interaction, { dUser }) {
+        const divorced = await UserConfig.divorce(interaction.user.id, dUser);
+        await interaction.editParent(replaceContent({
+            content: divorced ? `You've successfully divorced <@${dUser}>.` : "Something's not right here.. Maybe they already divorced you, or you already divorced them?",
+        }));
+    },
+});

@@ -1,83 +1,44 @@
-import Leveling from "../../util/Leveling.js";
-import Util from "../../util/Util.js";
-import { getClient } from "../../util/ClientInstanceHelper.js";
-import { Router } from "express";
+import { getLeaderboard, type LeaderboardEntry } from "../../util/Leveling.ts";
+import { apiAuth } from "../Auth.ts";
 
-const app = Router();
+import type MaidBoye from "../../Client.ts";
+import type UserConfig from "../../db/Models/UserConfig.ts";
+import type { Router } from "@yiffy/bun-router";
 
-app.route("/guilds/:guild")
-    .get(Util.apiAuth(), async(req, res) => {
-        const guild = getClient().guilds.get(req.params.guild);
-        if (!guild) {
-            return res.status(404).end({ error: "Guild not found." });
-        }
-        const userInGuild = await getClient().getMember(guild.id, req.data.uConfig!.id);
-        if (!userInGuild) {
-            return res.status(403).end({ error: "You are not in this guild." });
-        }
-        const lb = await Leveling.getLeaderboard(req.params.guild, -1);
-        let limit = req.query.limit ? Number(req.query.limit) : 1000;
-        let page = req.query.page ? Number(req.query.page) : 1;
-        if (limit < 1) {
-            limit = 1;
-        }
-        if (limit > 2500) {
-            limit = 2500;
-        }
-        if (page < 1) {
-            page = 1;
-        }
-        if (page > (lb.values.length / limit) + 1) {
-            page = Math.floor(lb.values.length / limit) + 1;
-        }
-        return res.status(200).json({
-            values: lb.values.slice((page - 1) * limit, page * limit),
-            total:  lb.total
-        });
+function paginate(url: string, values: Array<LeaderboardEntry>): Array<LeaderboardEntry> {
+    const query = new URL(url).searchParams;
+    const number = (name: string, fallback: number): number => {
+        const value = Math.floor(Number(query.get(name) ?? fallback));
+        return Number.isFinite(value) ? value : fallback;
+    };
+    const limit = Math.min(Math.max(number("limit", 1000), 1), 2500);
+    const page = Math.min(Math.max(number("page", 1), 1), Math.max(Math.ceil(values.length / limit), 1));
+    return values.slice((page - 1) * limit, page * limit);
+}
+
+async function checkGuild(client: MaidBoye, guild: string, uConfig: UserConfig): Promise<Response | null> {
+    if (!client.guilds.has(guild)) return Response.json({ error: "Guild not found." }, { status: 404 });
+    if (await client.getMember(guild, uConfig.id) === null) return Response.json({ error: "You are not in this guild." }, { status: 403 });
+    return null;
+}
+
+export default function leveling(router: Router, client: MaidBoye): void {
+    router.new("/leveling", "GET").use(apiAuth).handle(async (req) => {
+        const { values, total } = await getLeaderboard(null, -1);
+        return Response.json({ values: paginate(req.url, values), total });
     });
 
-app.route("/guilds/:guild/users/:user")
-    .get(Util.apiAuth(), async(req, res) => {
-        const guild = getClient().guilds.get(req.params.guild);
-        if (!guild) {
-            return res.status(404).end({ error: "Guild not found." });
-        }
-        const userInGuild = await getClient().getMember(guild.id, req.data.uConfig!.id);
-        if (!userInGuild) {
-            return res.status(403).end({ error: "You are not in this guild." });
-        }
+    router.new("/leveling/users/:user", "GET").use(apiAuth).handle(async req => Response.json(await getLeaderboard(null, -1, req.params.user)));
 
-        const lb = await Leveling.getLeaderboard(req.params.guild, -1, req.params.user);
-        return res.status(200).json(lb);
+    router.new("/leveling/guilds/:guild", "GET").use(apiAuth).handle(async (req) => {
+        const error = await checkGuild(client, req.params.guild, req.uConfig);
+        if (error) return error;
+        const { values, total } = await getLeaderboard(req.params.guild, -1);
+        return Response.json({ values: paginate(req.url, values), total });
     });
 
-app.route("/users/:user")
-    .get(Util.apiAuth(), async(req, res) => {
-        const lb = await Leveling.getLeaderboard(null, -1, req.params.user);
-        return res.status(200).json(lb);
+    router.new("/leveling/guilds/:guild/users/:user", "GET").use(apiAuth).handle(async (req) => {
+        const error = await checkGuild(client, req.params.guild, req.uConfig);
+        return error ?? Response.json(await getLeaderboard(req.params.guild, -1, req.params.user));
     });
-
-app.route("/")
-    .get(Util.apiAuth(), async(req, res) => {
-        const lb = await Leveling.getLeaderboard(null, -1);
-        let limit = req.query.limit ? Number(req.query.limit) : 1000;
-        let page = req.query.page ? Number(req.query.page) : 1;
-        if (limit < 1) {
-            limit = 1;
-        }
-        if (limit > 2500) {
-            limit = 2500;
-        }
-        if (page < 1) {
-            page = 1;
-        }
-        if (page > (lb.values.length / limit) + 1) {
-            page = Math.floor(lb.values.length / limit) + 1;
-        }
-        return res.status(200).json({
-            values: lb.values.slice((page - 1) * limit, page * limit),
-            total:  lb.total
-        });
-    });
-
-export default app;
+}

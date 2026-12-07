@@ -1,65 +1,33 @@
-import BaseComponent from "../structure/BaseComponent.js";
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import E621TagsState from "../E621TagsState.js";
-import E621, { filterPosts } from "../../../util/req/E621.js";
-import UserConfig from "../../../db/Models/UserConfig.js";
-import { makeMessage, orders } from "../../applicationCommands/nsfw/e621.js";
-import Logger from "@uwu-codes/logger";
-import type { Post } from "e621";
+import { MessageFlags } from "oceanic.js";
 
-export default class E621Component extends BaseComponent {
-    action = "nav";
-    command = "e621";
+import UserConfig from "../../../db/Models/UserConfig.ts";
+import { getTags, Orders, searchPosts, showPost } from "../../../util/E621Search.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { SEARCH_FAILED } from "../../applicationCommands/nsfw/e621.ts";
 
-    protected override async handle(interaction: ComponentInteraction, data: BaseState & { dir: -2 | -1 | 1 | 2; index: number; order: number; tags: string; }) {
-        const tags = await E621TagsState.get(data.tags);
+import type { ValidLocation } from "../../../util/cmd/Command.ts";
+
+export default defineComponent<ValidLocation.BOTH, { dir: -2 | -1 | 1 | 2; index: number; order: number; tags: string }>({
+    command: "e621",
+    action: "nav",
+    async handle(interaction, data) {
+        const tags = await getTags(data.tags);
         if (tags === null) {
-            throw new Error(`Failed to retrieve tags for e621-nav (${JSON.stringify(data)})`);
-        }
-        if (!tags.some(t => t.startsWith("order:"))) {
-            tags.push(`order:${orders[data.order]}`);
-        }
-        let q: Array<Post>;
-        try {
-            q = await E621.posts.search({ tags, limit: 100 });
-        } catch (err) {
-            Logger.getLogger("Components[e621]").error(err);
-            if (!interaction.acknowledged) {
-                await interaction.defer();
-            }
-            await interaction.createFollowup({
-                content: "An error occurred while searching e621. Please try again later. You can also check <https://status.e621.ws> to see if e621 is down."
-            });
+            await interaction.reply({ content: "This search has expired, run the command again to search.", flags: MessageFlags.EPHEMERAL });
             return;
         }
-        const uConfig = await UserConfig.get(interaction.user.id);
-        const posts = filterPosts(q, uConfig.preferences.e621NoVideo, uConfig.preferences.e621NoFlash);
-        let index = data.index;
-        switch (data.dir) {
-            case -2: {
-                index = 0;
-                break;
-            }
-            case -1: {
-                index--;
-                break;
-            }
-            case 1: {
-                index++;
-                break;
-            }
-            case 2: {
-                index = posts.length - 1;
-                break;
-            }
+        await interaction.deferUpdate();
+        if (!tags.some(tag => tag.startsWith("order:"))) tags.push(`order:${Orders[data.order] ?? "favcount"}`);
+        const { e621NoVideo, e621NoFlash, e621ThumbnailType } = (await UserConfig.get(interaction.user.id)).preferences;
+        const result = await searchPosts(tags, e621NoVideo, e621NoFlash);
+        if (result === null || result.posts.length === 0) {
+            await interaction.createFollowup({ content: result === null ? SEARCH_FAILED : "Search returned no results.", flags: MessageFlags.EPHEMERAL });
+            return;
         }
-        if (index < 0) {
-            index = posts.length - 1;
-        }
-        if (index > (posts.length - 1)) {
-            index = 0;
-        }
-        void makeMessage(interaction, data.order, index, posts, data.tags, uConfig.preferences.e621ThumbnailType);
-    }
-}
+        const { posts } = result;
+        let index = { [-2]: 0, [-1]: data.index - 1, 1: data.index + 1, 2: posts.length - 1 }[data.dir];
+        if (index < 0) index = posts.length - 1;
+        if (index > posts.length - 1) index = 0;
+        await showPost(interaction, data.order, index, posts, data.tags, e621ThumbnailType);
+    },
+});

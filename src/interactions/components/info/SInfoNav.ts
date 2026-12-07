@@ -1,17 +1,14 @@
-import type { SectionNames } from "../../applicationCommands/info/sinfo.js";
-import { generateSections } from "../../applicationCommands/info/sinfo.js";
-import type MaidBoye from "../../../main.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { getSection, type Section, Sections } from "../../applicationCommands/info/sinfo.ts";
 
-export default class SInfoComponent extends BaseComponent {
-    action = "nav";
-    command = "sinfo";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, data: BaseState & { section: SectionNames; }) {
-        const sections = await generateSections.call(interaction.client as MaidBoye, interaction);
-        return interaction.editParent(Util.replaceContent(sections[data.section]));
-    }
-}
+export default defineComponent<ValidLocation.GUILD, { section: string }>({
+    command: "sinfo",
+    action: "nav",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { section }) {
+        const name = (section === "discovery" ? "discoverySplash" : section) as Section;
+        await interaction.editParent(replaceContent(await getSection(this, interaction.guild, interaction.user.id, Sections.includes(name) ? name : "server")));
+    },
+});

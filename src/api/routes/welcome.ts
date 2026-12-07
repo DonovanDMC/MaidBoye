@@ -1,36 +1,21 @@
-import Util from "../../util/Util.js";
-import WelcomeMessageHandler from "../../util/handlers/WelcomeMessageHandler.js";
-import { getClient } from "../../util/ClientInstanceHelper.js";
-import { Router } from "express";
+import { sendWelcome } from "../../util/Welcome.ts";
+import { apiAuth } from "../Auth.ts";
 
-const app = Router();
+import type MaidBoye from "../../Client.ts";
+import type { Router } from "@yiffy/bun-router";
 
-app.route("/:guild/:user/:type")
-    .put(Util.apiAuth(), async(req, res) => {
-        const type = req.params.type as "join" | "leave";
-        if (!["join", "leave"].includes(type)) {
-            return res.status(404).end({ error: "Invalid type." });
-        }
-        const guild = getClient().guilds.get(req.params.guild);
-        if (!guild) {
-            return res.status(404).end({ error: "Guild not found." });
-        }
-        const userInGuild = await getClient().getMember(guild.id, req.data.uConfig!.id);
-        if (!userInGuild) {
-            return res.status(403).end({ error: "You are not in this guild." });
-        }
-        if (!userInGuild.permissions.has("ADMINISTRATOR")) {
-            return res.status(403).end({ error: "You do not have permission to do this." });
-        }
-
-        const user = await getClient().getMember(req.params.guild, req.params.user);
-        if (!user) {
-            return res.status(404).end({ error: "User not found." });
-        }
-
-        const sent = await WelcomeMessageHandler.handle(user, type, req.query.force === "true");
-
-        return res.status(sent ? 201 : 200).end();
+export default function welcome(router: Router, client: MaidBoye): void {
+    router.new("/welcome/:guild/:user/:type", "PUT").use(apiAuth).handle(async (req) => {
+        const { guild: guildID, user, type } = req.params;
+        if (type !== "join" && type !== "leave") return Response.json({ error: "Invalid type." }, { status: 404 });
+        const guild = client.guilds.get(guildID);
+        if (!guild) return Response.json({ error: "Guild not found." }, { status: 404 });
+        const member = await client.getMember(guild.id, req.uConfig.id);
+        if (!member) return Response.json({ error: "You are not in this guild." }, { status: 403 });
+        if (!member.permissions.has("ADMINISTRATOR")) return Response.json({ error: "You do not have permission to do this." }, { status: 403 });
+        const target = await client.getMember(guild.id, user);
+        if (!target) return Response.json({ error: "User not found." }, { status: 404 });
+        const sent = await sendWelcome(client, target, type, new URL(req.url).searchParams.get("force") === "true");
+        return new Response(null, { status: sent ? 201 : 204 });
     });
-
-export default app;
+}

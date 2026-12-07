@@ -1,13 +1,9 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
 
-export default class ExitComponent extends BaseComponent {
-    action = "exit";
-    command = null;
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    protected override async handle(interaction: ComponentInteraction, data: BaseState) {
+export default defineComponent({
+    command: null,
+    action: "exit",
+    async handle(interaction) {
         await interaction.editParent({ components: [] });
-    }
-}
+    },
+});

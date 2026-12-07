@@ -1,6 +1,9 @@
-node_modules/
-dist/
-data/
-.idea/
-test/
+/node_modules
+/.idea
+/.env
+/dist
+/data
+/logs
 lists.txt
+intents-review.md
+/REBUILD.md

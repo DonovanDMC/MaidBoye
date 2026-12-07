@@ -1,44 +1,15 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { IntegrationExpireBehaviorNames } from "../util/Names.js";
-import { AuditLogActionTypes, Guild } from "oceanic.js";
+import { AuditLogActionTypes } from "oceanic.js";
 
-export default new ClientEvent("integrationCreate", async function integrationCreateEvent(guild, integration) {
-    const events = await LogEvent.getType(guild.id, LogEvents.INTEGRATION_CREATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLogEmbed } from "../util/Logging.ts";
+import { integrationInfo } from "../util/LogInfo.ts";
 
-    const embed = Util.makeEmbed(true)
-        .setTitle("Integration Created")
-        .setColor(Colors.green)
-        .addField("Integration Info", [
-            `Account: **${integration.account.name}**`,
-            `Enable Emoticons: **${integration.enableEmoticons ? "Yes" : "No"}**`,
-            `Enabled: **${integration.enabled ? "Yes" : "No"}**`,
-            `Expire Behavior: **${integration.expireBehavior === undefined ? "None" : IntegrationExpireBehaviorNames[integration.expireBehavior]}**`,
-            `Expire Grace Period: **${integration.expireGracePeriod === undefined ? "None" : `${integration.expireGracePeriod} Day${integration.expireBehavior === 1 ? "" : "s"}`}**`,
-            `Name: **${integration.name}**`,
-            `Revoked: **${integration.revoked ? "Yes" : "No"}**`,
-            `Role: **${integration.roleID ? `<@&${integration.roleID}>` : "None"}**`,
-            `Scopes: **${integration.scopes?.join("**, **") || "None"}**`,
-            `Subscriber Count: **${integration.subscriberCount ?? 0}**`,
-            `Synced At: **${integration.syncedAt ? Util.formatDiscordTime(integration.syncedAt, "short-datetime", true) : "None"}**`
-        ].join("\n"), false);
+import type { EmbedBuilder } from "@oceanicjs/builders";
 
-    if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.INTEGRATION_CREATE, e => e.targetID === integration.id);
-        if (entry?.user && entry.isRecent) {
-            embed.addField("Blame", `**${entry.user.tag}** (${entry.user.tag})`, false);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("integrationCreate", async function integrationCreateEvent(guild, integration) {
+    await sendLogEmbed(this, guild, LogEvents.INTEGRATION_CREATE, (): EmbedBuilder => makeEmbed(true).setTitle("Integration Created").setColor(Colors.green).addField("Integration Info", integrationInfo(integration), false),
+        AuditLogActionTypes.INTEGRATION_CREATE, entry => entry.targetID === integration.id);
 });

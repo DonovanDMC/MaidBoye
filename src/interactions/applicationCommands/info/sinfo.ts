@@ -1,264 +1,156 @@
-import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type MaidBoye from "../../../main.js";
-import {
-    DefaultMessageNotificationLevelNames,
-    ExplicitContentFilterLevelNames,
-    getFeatureName,
-    GuildNSFWLevelNames,
-    MFALevelNames,
-    PremiumTierNames,
-    VerificationLevelNames
-} from "../../../util/Names.js";
-import { State } from "../../../util/State.js";
-import Config from "../../../config/index.js";
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
-import { ApplicationCommandOptionTypes, ChannelTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
+import {
+    ApplicationCommandOptionTypes,
+    ChannelTypes,
+    DefaultMessageNotificationLevels,
+    ExplicitContentFilterLevels,
+    type Guild,
+    GuildNSFWLevels,
+    type InteractionContent,
+    type MessageActionRow,
+    MFALevels,
+    PremiumTiers,
+    VerificationLevels,
+} from "oceanic.js";
 
-export type SectionNames = keyof Awaited<ReturnType<typeof generateSections>>;
-export async function generateSections(this: MaidBoye, interaction: CommandInteraction<ValidLocation.GUILD> | ComponentInteraction<ValidLocation.GUILD>) {
-    const o = interaction.guild.ownerID === null ? null : await this.getUser(interaction.guild.ownerID);
-    const owner = o === null ? (interaction.guild.ownerID === null ? "Unknown" : `Unknown#0000 (**${interaction.guild.ownerID}**)`) : `**${o.username}#${o.discriminator}** (${o.id})`;
+import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
+import { emojis } from "../../../util/Constants.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { enumName, guildFeatureName } from "../../../util/Names.ts";
+import State from "../../../util/State.ts";
 
-    const icon = interaction.guild.iconURL();
-    return {
-        // home
-        server: {
-            embeds: Util.makeEmbed(true)
-                .setTitle(`Server Info - **${interaction.guild.name}**`)
-                .setDescription(
+import type MaidBoye from "../../../Client.ts";
+
+const dot = emojis.default.dot;
+export const Sections = ["server", "members", "channels", "icon", "splash", "discoverySplash", "banner"] as const;
+export type Section = typeof Sections[number];
+
+function navButtons(user: string, buttons: Array<[Section, string]>): Array<MessageActionRow> {
+    const builder = new ComponentBuilder<MessageActionRow>();
+    for (const [section, label] of buttons) builder.addInteractionButton({ customID: State.new(user, "sinfo", "nav").with("section", section).encode(), label, style: ButtonColors.BLURPLE });
+    return builder.addInteractionButton({ customID: State.exit(user), label: "Exit", style: ButtonColors.RED }).toJSON();
+}
+
+function backButton(user: string): Array<MessageActionRow> {
+    return new ComponentBuilder<MessageActionRow>()
+        .addInteractionButton({ customID: State.new(user, "sinfo", "nav").with("section", "server").encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: State.exit(user), label: "Exit", style: ButtonColors.RED })
+        .toJSON();
+}
+
+function imageSection(guild: Guild, user: string, name: string, url: (size?: number) => string | null): InteractionContent {
+    const embed = makeEmbed(true).setTitle(`Server Info - **${guild.name}**`);
+    const full = url();
+    if (full === null) embed.setDescription(`This server does not have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name.toLowerCase()}.`);
+    else embed.setImage(full).setDescription(`**${name}**:\n${[512, 1024, 2048, 4096].map(size => `[[${size}]](${url(size)!})`).join("  ")}`);
+    return { embeds: embed.toJSON(true), components: backButton(user) };
+}
+
+export async function getSection(client: MaidBoye, guild: Guild, user: string, section: Section): Promise<InteractionContent> {
+    const icon = guild.iconURL() ?? undefined;
+    const title = `Server Info - **${guild.name}**`;
+    switch (section) {
+        case "server": {
+            const owner = guild.ownerID === null ? null : await client.getUser(guild.ownerID);
+            const boosts = guild.premiumSubscriptionCount ?? 0;
+            return {
+                embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
                     "**Server**:",
-                    `${Config.emojis.default.dot} Name: **${interaction.guild.name}**`,
-                    `${Config.emojis.default.dot} ID: **${interaction.guildID}**`,
-                    `${Config.emojis.default.dot} Owner: ${owner}`,
-                    `${Config.emojis.default.dot} Creation Date: ${Util.formatDiscordTime(interaction.guild.createdAt, "long-datetime", true)}`,
-                    `${Config.emojis.default.dot} Boosts: **${interaction.guild.premiumSubscriptionCount || "None"}**${interaction.guild.premiumSubscriptionCount ? ` (**${PremiumTierNames[interaction.guild.premiumTier]}**)` : ""}`,
-                    `${Config.emojis.default.dot} Large: **${interaction.guild.large ? "Yes" : "No"}**`,
-                    `${Config.emojis.default.dot} Verification Level: **${VerificationLevelNames[interaction.guild.verificationLevel]}**`,
-                    `${Config.emojis.default.dot} 2FA Requirement: **${MFALevelNames[interaction.guild.mfaLevel]}**`,
-                    `${Config.emojis.default.dot} Explicit Content Filter: **${ExplicitContentFilterLevelNames[interaction.guild.explicitContentFilter]}**`,
-                    `${Config.emojis.default.dot} Default Notifications: **${DefaultMessageNotificationLevelNames[interaction.guild.defaultMessageNotifications]}**`,
-                    `${Config.emojis.default.dot} Vanity URL: **${interaction.guild.features.includes("VANITY_URL") && interaction.guild.vanityURLCode !== null ? `https://discord.gg/${interaction.guild.vanityURLCode}` : "None"}**`,
-                    `${Config.emojis.default.dot} NSFW level: **${GuildNSFWLevelNames[interaction.guild.nsfwLevel]}**`,
-                    `${Config.emojis.default.dot} Members: **${interaction.guild.memberCount}**`,
-                    `${Config.emojis.default.dot} Locale: **${interaction.guild.preferredLocale || "NONE"}**`,
-                    `${Config.emojis.default.dot} Max Members: **${interaction.guild.maxMembers?.toLocaleString() || "NONE"}**`,
+                    `${dot} Name: **${guild.name}**`,
+                    `${dot} ID: **${guild.id}**`,
+                    `${dot} Owner: ${owner === null ? `Unknown (**${guild.ownerID ?? "none"}**)` : `**${owner.tag}** (${owner.id})`}`,
+                    `${dot} Creation Date: <t:${Math.floor(guild.createdAt.getTime() / 1000)}:F>`,
+                    `${dot} Boosts: **${boosts || "None"}**${boosts ? ` (**${enumName(PremiumTiers, guild.premiumTier)}**)` : ""}`,
+                    `${dot} Large: **${guild.large ? "Yes" : "No"}**`,
+                    `${dot} Verification Level: **${enumName(VerificationLevels, guild.verificationLevel)}**`,
+                    `${dot} 2FA Requirement: **${enumName(MFALevels, guild.mfaLevel)}**`,
+                    `${dot} Explicit Content Filter: **${enumName(ExplicitContentFilterLevels, guild.explicitContentFilter)}**`,
+                    `${dot} Default Notifications: **${enumName(DefaultMessageNotificationLevels, guild.defaultMessageNotifications)}**`,
+                    `${dot} Vanity URL: **${guild.vanityURLCode === null ? "None" : `https://discord.gg/${guild.vanityURLCode}`}**`,
+                    `${dot} NSFW level: **${enumName(GuildNSFWLevels, guild.nsfwLevel)}**`,
+                    `${dot} Members: **${guild.memberCount}**`,
+                    `${dot} Locale: **${guild.preferredLocale || "NONE"}**`,
+                    `${dot} Max Members: **${guild.maxMembers?.toLocaleString() ?? "NONE"}**`,
                     "",
                     "**Features**:",
-                    interaction.guild.features.length === 0 ? `${Config.emojis.default.dot} NONE` : interaction.guild.features.map(f => `${Config.emojis.default.dot} ${getFeatureName(f)}`)
-                )
-                .setThumbnail(icon ?? "")
-                .toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "channels").encode(),
-                    label:    "Channels",
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "icon").encode(),
-                    label:    "Icon",
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "splash").encode(),
-                    label:    "Splash",
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "banner").encode(),
-                    label:    "Banner",
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "discovery").encode(),
-                    label:    "Discovery",
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent,
-        channels: {
-            embeds: Util.makeEmbed(true)
-                .setTitle(`Server Info - **${interaction.guild.name}**`)
-                .setDescription(
+                    guild.features.length === 0 ? `${dot} NONE` : guild.features.map(feature => `${dot} ${guildFeatureName(feature)}`).join("\n"),
+                ].join("\n")).toJSON(true),
+                components: navButtons(user, [["members", "Members"], ["channels", "Channels"], ["icon", "Icon"], ["splash", "Splash"], ["banner", "Banner"], ["discoverySplash", "Discovery"]]),
+            };
+        }
+        case "members": {
+            const members = [...guild.members.values()];
+            const bots = members.filter(member => member.bot).length;
+            return {
+                embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
+                    "**Members**:",
+                    `${dot} Total: **${guild.memberCount}**`,
+                    // the cache has everyone, but only once the server's members have loaded
+                    ...members.length === guild.memberCount ? [`${dot} Humans: **${members.length - bots}**`, `${dot} Bots: **${bots}**`] : [],
+                    `${dot} Max: **${guild.maxMembers?.toLocaleString() ?? "NONE"}**`,
+                ].join("\n")).toJSON(true),
+                components: backButton(user),
+            };
+        }
+        case "channels": {
+            const count = (type: ChannelTypes): number => guild.channels.filter(channel => channel.type === type).length;
+            const threads = (type: ChannelTypes): number => guild.threads.filter(thread => thread.type === type).length;
+            const visible = (id: string): number => guild.channels.filter(channel => channel.permissionsOf(id).has("VIEW_CHANNEL")).length;
+            const channel = (id: string | null): string => id === null ? "**NONE**" : `<#${id}>`;
+            return {
+                embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
                     "**Channels**:",
-                    `${Config.emojis.default.dot} Total: ${interaction.guild.channels.size}`,
-                    `${Config.emojis.default.dot} Text: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_TEXT).length}`,
-                    `${Config.emojis.default.dot} Voice: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_VOICE).length}`,
-                    `${Config.emojis.default.dot} Category: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_CATEGORY).length}`,
-                    `${Config.emojis.default.dot} News: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_ANNOUNCEMENT).length}`,
-                    `${Config.emojis.default.dot} Stage: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_STAGE_VOICE).length}`,
-                    `${Config.emojis.default.dot} Forum: ${interaction.guild.channels.filter(c => c.type === ChannelTypes.GUILD_FORUM).length}`,
+                    `${dot} Total: ${guild.channels.size}`,
+                    `${dot} Text: ${count(ChannelTypes.GUILD_TEXT)}`,
+                    `${dot} Voice: ${count(ChannelTypes.GUILD_VOICE)}`,
+                    `${dot} Category: ${count(ChannelTypes.GUILD_CATEGORY)}`,
+                    `${dot} News: ${count(ChannelTypes.GUILD_ANNOUNCEMENT)}`,
+                    `${dot} Stage: ${count(ChannelTypes.GUILD_STAGE_VOICE)}`,
+                    `${dot} Forum: ${count(ChannelTypes.GUILD_FORUM)}`,
+                    `${dot} Media: ${count(ChannelTypes.GUILD_MEDIA)}`,
                     "",
                     "**Threads**:",
-                    `${Config.emojis.default.dot} Total: ${interaction.guild.threads.size}`,
-                    `${Config.emojis.default.dot} Announcement: ${interaction.guild.threads.filter(c => c.type === ChannelTypes.ANNOUNCEMENT_THREAD).length}`,
-                    `${Config.emojis.default.dot} Public: ${interaction.guild.threads.filter(c => c.type === ChannelTypes.PUBLIC_THREAD).length}`,
-                    `${Config.emojis.default.dot} Private: ${interaction.guild.threads.filter(c => c.type === ChannelTypes.PRIVATE_THREAD).length}`,
+                    `${dot} Total: ${guild.threads.size}`,
+                    `${dot} Announcement: ${threads(ChannelTypes.ANNOUNCEMENT_THREAD)}`,
+                    `${dot} Public: ${threads(ChannelTypes.PUBLIC_THREAD)}`,
+                    `${dot} Private: ${threads(ChannelTypes.PRIVATE_THREAD)}`,
                     "",
                     "**Visible Channels**",
-                    `${Config.emojis.default.dot} You: ${interaction.guild.channels.filter(c => c.permissionsOf(interaction.user.id).has("VIEW_CHANNEL")).length}/${interaction.guild.channels.size}`,
-                    `${Config.emojis.default.dot} Me: ${interaction.guild.channels.filter(c => c.permissionsOf(this.user.id).has("VIEW_CHANNEL")).length}/${interaction.guild.channels.size}`,
+                    `${dot} You: ${visible(user)}/${guild.channels.size}`,
+                    `${dot} Me: ${visible(client.user.id)}/${guild.channels.size}`,
                     "",
-                    `${Config.emojis.default.dot} Rules Channel: ${interaction.guild.rulesChannelID ? `<#${interaction.guild.rulesChannelID}>` : "**NONE**"}`,
-                    `${Config.emojis.default.dot} System Channel: ${interaction.guild.systemChannelID ? `<#${interaction.guild.systemChannelID}>` : "**NONE**"}`,
-                    `${Config.emojis.default.dot} Public Updates Channel: ${interaction.guild.publicUpdatesChannelID ? `<#${interaction.guild.publicUpdatesChannelID}>` : "**NONE**"}`
-                )
-                .setThumbnail(icon ?? "")
-                .toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "server").encode(),
-                    emoji:    ComponentBuilder.emojiToPartial(Config.emojis.default.back, "default"),
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent,
-        icon: {
-            embeds: (
-                interaction.guild.icon === null ?
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setDescription("This server does not have an icon.")
-                    :
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setImage(icon ?? "")
-                        .setDescription(
-                            "**Icon**:",
-                            `${[512, 1024, 2048, 4096].map(size => `[[${size}]](${interaction.guild.iconURL(undefined, size)!})`).join("  ")}`
-                        )
-            ).toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "server").encode(),
-                    emoji:    ComponentBuilder.emojiToPartial(Config.emojis.default.back, "default"),
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent,
-        splash: {
-            embeds: (
-                interaction.guild.splash === null ?
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setDescription("This server does not have an invite splash.")
-                    :
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setImage(interaction.guild.splashURL()!)
-                        .setDescription(
-                            "**Invite Splash**:",
-                            `${[512, 1024, 2048, 4096].map(size => `[[${size}]](${interaction.guild.splashURL(undefined, size)!})`).join("  ")}`
-                        )
-            ).toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "server").encode(),
-                    emoji:    ComponentBuilder.emojiToPartial(Config.emojis.default.back, "default"),
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent,
-        banner: {
-            embeds: (
-                interaction.guild.banner === null ?
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setDescription("This server does not have a banner.")
-                    :
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setImage(interaction.guild.bannerURL()!)
-                        .setDescription(
-                            "**Banner**:",
-                            `${[512, 1024, 2048, 4096].map(size => `[[${size}]](${interaction.guild.bannerURL(undefined, size)!})`).join("  ")}`
-                        )
-            ).toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "server").encode(),
-                    emoji:    ComponentBuilder.emojiToPartial(Config.emojis.default.back, "default"),
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent,
-        discoverySplash: {
-            embeds: (
-                interaction.guild.discoverySplash === null ?
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setDescription("This server does not have a discovery splash.")
-                    :
-                    Util.makeEmbed(true)
-                        .setTitle(`Server Info - **${interaction.guild.name}**`)
-                        .setImage(interaction.guild.discoverySplashURL()!)
-                        .setDescription(
-                            "**Banner**:",
-                            `${[512, 1024, 2048, 4096].map(size => `[[${size}]](${interaction.guild.discoverySplashURL(undefined, size)!})`).join("  ")}`
-                        )
-            ).toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>()
-                .addInteractionButton({
-                    customID: State.new(interaction.user.id, "sinfo", "nav").with("section", "server").encode(),
-                    emoji:    ComponentBuilder.emojiToPartial(Config.emojis.default.back, "default"),
-                    style:    ButtonColors.BLURPLE
-                })
-                .addInteractionButton({
-                    customID: State.exit(interaction.user.id),
-                    label:    "Exit",
-                    style:    ButtonColors.RED
-                })
-                .toJSON()
-        } as InteractionContent
-    };
+                    `${dot} Rules Channel: ${channel(guild.rulesChannelID)}`,
+                    `${dot} System Channel: ${channel(guild.systemChannelID)}`,
+                    `${dot} Public Updates Channel: ${channel(guild.publicUpdatesChannelID)}`,
+                ].join("\n")).toJSON(true),
+                components: backButton(user),
+            };
+        }
+        case "icon": return imageSection(guild, user, "Icon", size => guild.iconURL(undefined, size));
+        case "splash": return imageSection(guild, user, "Invite Splash", size => guild.splashURL(undefined, size));
+        case "discoverySplash": return imageSection(guild, user, "Discovery Splash", size => guild.discoverySplashURL(undefined, size));
+        case "banner": return imageSection(guild, user, "Banner", size => guild.bannerURL(undefined, size));
+    }
 }
 
 export default new Command(import.meta.url, "sinfo")
     .setDescription("Get some information about this server")
-    .addOption(
-        new Command.Option(ApplicationCommandOptionTypes.STRING, "section")
-            .setDescription("The section of info to get.")
-            .addChoice("Server", "server")
-            .addChoice("Members", "members")
-            .addChoice("Channels", "channels")
-            .addChoice("Icon", "icon")
-            .addChoice("Splash", "splash")
-            .addChoice("Discovery Splash", "discoverySplash")
-            .addChoice("Banner", "banner")
-    )
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "section")
+        .setDescription("The section of info to get.")
+        .setChoices([
+            { name: "Server", value: "server" },
+            { name: "Members", value: "members" },
+            { name: "Channels", value: "channels" },
+            { name: "Icon", value: "icon" },
+            { name: "Splash", value: "splash" },
+            { name: "Discovery Splash", value: "discoverySplash" },
+            { name: "Banner", value: "banner" },
+        ]))
     .setValidLocation(ValidLocation.GUILD)
-    .setOptionsParser(interaction => ({
-        section: interaction.data.options.getString<SectionNames>("section")
-    }))
+    .setOptionsParser(interaction => ({ section: interaction.data.options.getString<Section>("section") ?? "server" }))
     .setAck("ephemeral-user")
     .setCooldown(3e3)
-    .setExecutor(async function(interaction, { section }) {
-        const sections = await generateSections.call(this, interaction);
-        return interaction.reply(sections[section || "server"]);
+    .setExecutor(async function (interaction, { section }) {
+        await interaction.reply(replaceContent(await getSection(this, interaction.guild, interaction.user.id, section)));
     });

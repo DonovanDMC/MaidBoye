@@ -1,26 +1,20 @@
-import type { AnyAutocompleteFocus } from "../index.js";
-import type { AutocompleteInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import BaseAutocomplete from "../structure/BaseAutocomplete.js";
-import Util from "../../../util/Util.js";
-import AutoPostingEntry, { AutoPostingTypes } from "../../../db/Models/AutoPostingEntry.js";
-import type { AnyTextableGuildChannelWithoutThreads } from "oceanic.js";
-import FuzzySearch from "fuzzy-search";
-import assert from "node:assert";
+import AutoPostingEntry from "../../../db/Models/AutoPostingEntry.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineAutocomplete } from "../../../util/interactions/Handlers.ts";
 
-export default class AutoPostingEntryAutocomplete extends BaseAutocomplete {
-    command = "autoposting";
-    option = "entry";
-
-    override async handleGuild(interaction: AutocompleteInteraction<ValidLocation.GUILD>, focused: AnyAutocompleteFocus) {
-        assert(typeof focused.value === "string");
-        const filter = interaction.data.options.raw[0].name === "enable" ? "disabled" :  (interaction.data.options.raw[0].name === "disable" ? "enabled" : undefined);
-        const autos = await AutoPostingEntry.getAll(interaction.guild.id, filter);
-        const choices = autos.map(a => ({ name: `${Util.readableConstant(AutoPostingTypes[a.type])} in #${interaction.client.getChannel<AnyTextableGuildChannelWithoutThreads>(a.channelID)?.name ?? a.channelID}`, value: a.id }));
-        const fuzzy = new FuzzySearch(choices, ["name"], { caseSensitive: false });
-        const ch = fuzzy.search(focused.value);
-        if (filter !== undefined && ch.length !== 0) {
-            ch.splice(24, 1, { name: "All", value: "all" });
-        }
-        return interaction.reply(ch.slice(0, 25));
-    }
-}
+export default defineAutocomplete<ValidLocation.GUILD>({
+    command: "autoposting",
+    option: "entry",
+    location: ValidLocation.GUILD,
+    async handle(interaction, focused) {
+        const [sub] = interaction.data.options.getSubCommand() ?? [];
+        const filter = sub === "enable" ? "disabled" : (sub === "disable" ? "enabled" : undefined);
+        const typed = String(focused.value).toLowerCase();
+        const choices = (await AutoPostingEntry.getAll(interaction.guildID, filter))
+            .map(entry => ({ name: `${entry.typeName} every ${entry.time} Minutes in #${interaction.guild.channels.get(entry.channelID)?.name ?? entry.channelID}`, value: entry.id }))
+            .filter(choice => choice.name.toLowerCase().includes(typed));
+        // all goes first so it's never cut off
+        if (filter !== undefined && choices.length > 1) choices.unshift({ name: "All", value: "all" });
+        await interaction.result(choices.slice(0, 25));
+    },
+});

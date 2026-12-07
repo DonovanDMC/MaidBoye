@@ -1,59 +1,32 @@
-import Command, { ValidLocation } from "../../../util/cmd/Command.js";
-import Leveling from "../../../util/Leveling.js";
-import Util from "../../../util/Util.js";
-import UserConfig from "../../../db/Models/UserConfig.js";
-import { Colors } from "../../../util/Constants.js";
 import { ApplicationCommandOptionTypes } from "oceanic.js";
-import { profileImage } from "discord-arts";
 
-(global as unknown as { customBadges: Record<string, Array<string> | undefined>; }).customBadges = {
-    "242843345402069002": ["https://cdn.discordapp.com/emojis/851308838959579152.png"],
-    "935392548506189884": ["https://cdn.discordapp.com/emojis/1213921250708168814.png"],
-    "157988109445758976": ["https://cdn.discordapp.com/emojis/1016753364018663514.png"],
-    "339050872736579589": ["https://cdn.discordapp.com/emojis/994574107574276156.png"],
-    "738684490787979304": ["https://cdn.discordapp.com/emojis/1177533288861159434.png"]
-};
+import UserConfig from "../../../db/Models/UserConfig.ts";
+import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import { calcLevel, getUserRank } from "../../../util/Leveling.ts";
+import { createRankCard } from "../../../util/RankCard.ts";
+
 export default new Command(import.meta.url, "rank")
     .setDescription("Get a user's rank")
-    .addOption(
-        new Command.Option(ApplicationCommandOptionTypes.USER, "user")
-            .setDescription("The user to get the rank of")
-    )
-    .setOptionsParser(interaction => ({
-        user: interaction.data.options.getUser("user") || interaction.user
-    }))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "user").setDescription("The user to get the rank of"))
+    .setOptionsParser(interaction => ({ user: interaction.data.options.getUser("user") ?? interaction.user }))
     .setValidLocation(ValidLocation.GUILD)
-    .setExecutor(async function(interaction, { user }) {
-        const { rank, total } = await Leveling.getUserRank(user.id, interaction.guildID);
-        const xp = await UserConfig.getXP(user.id, interaction.guildID);
-        const { level, leftover, needed } = Leveling.calcLevel(xp);
-        const img = await profileImage(user.id, {
-            badgesFrame:  true,
-            customBadges: (global as unknown as { customBadges: Record<string, Array<string> | undefined>; }).customBadges[user.id],
-            rankData:     {
-                currentXp:     leftover,
-                requiredXp:    leftover + needed,
-                rank,
-                level,
-                barColor:      Colors.violet.toString(16).padStart(6, "0"),
-                autoColorRank: true
-            }
-        });
-        return interaction.reply({
-            embeds: Util.makeEmbed(true, interaction.user)
+    .setExecutor(async function (interaction, { user }) {
+        const [{ rank, total }, xp] = await Promise.all([getUserRank(user.id, interaction.guildID), UserConfig.getXP(user.id, interaction.guildID)]);
+        const info = calcLevel(xp);
+        const { level, leftover, needed } = info;
+        const full = await this.rest.users.get(user.id).catch(() => user);
+        const image = await createRankCard({ rank: rank === -1 ? null : rank, total, user: full, xp: info });
+        await interaction.reply({
+            embeds: makeEmbed(true, interaction.user)
                 .setTitle(`Rank Info For ${user.tag}`)
                 .setDescription([
                     `Level: **${level}** (${leftover}/${leftover + needed})`,
                     `EXP: ${xp.toLocaleString()}`,
-                    `Local Rank: **${rank}**/**${total}**`
-                ])
+                    `Local Rank: ${rank === -1 ? "**None**" : `**${rank}**/**${total}**`}`,
+                ].join("\n"))
                 .setImage("attachment://rank.png")
                 .toJSON(true),
-            files: [
-                {
-                    name:     "rank.png",
-                    contents: img
-                }
-            ]
+            files: [{ name: "rank.png", contents: image }],
         });
     });

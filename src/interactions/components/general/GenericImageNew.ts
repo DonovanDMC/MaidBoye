@@ -1,13 +1,12 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { sendGenericImage } from "../../../util/Images.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
 
-export default class GenericImageNewComponent extends BaseComponent {
-    action = "new";
-    command = "generic-image";
+import type { ValidLocation } from "../../../util/cmd/Command.ts";
 
-    protected override handle(interaction: ComponentInteraction, { type }: BaseState & { type: string; }) {
-        return Util.handleGenericImage(interaction, type);
-    }
-}
+export default defineComponent<ValidLocation.BOTH, { type: string }>({
+    command: "generic-image",
+    action: "new",
+    async handle(interaction, { type }) {
+        await sendGenericImage(interaction, type);
+    },
+});

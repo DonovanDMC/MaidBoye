@@ -1,24 +1,24 @@
-import AutoPostingEntry, { AutoPostingTypes } from "../../../db/Models/AutoPostingEntry.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import Util, { expandUUID } from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
+import { describeEntry, getEntry } from "../../applicationCommands/util/autoposting.ts";
 
-export default class AutoPostingRemoveComponent extends BaseComponent {
-    action = "remove";
-    command = "autoposting";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, { entry }: BaseState & { entry: string; }) {
-        const uuid = expandUUID(entry);
-        const auto = await AutoPostingEntry.get(uuid);
-        if (!auto) {
-            return interaction.editParent(Util.replaceContent({
-                content: "Something broke.."
-            }));
+export default defineComponent<ValidLocation.GUILD, { entry: string }>({
+    command: "autoposting",
+    action: "remove",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { entry: id }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            return;
         }
-        await auto.delete();
-        return interaction.editParent(Util.replaceContent({
-            content: `Removed autoposting of **${Util.readableConstant(AutoPostingTypes[auto.type])}** every **${auto.time} Minutes** in <#${auto.channelID}>.`
-        }));
-    }
-}
+        const entry = await getEntry(interaction.guildID, id);
+        if (entry === null) {
+            await interaction.editParent(replaceContent({ content: "H-hey! That entry doesn't exist anymore.." }));
+            return;
+        }
+        await entry.delete();
+        await interaction.editParent(replaceContent({ content: `Removed autoposting of ${describeEntry(entry)}.` }));
+    },
+});

@@ -1,28 +1,11 @@
-import Command, { ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import { ApplicationCommandOptionTypes } from "oceanic.js";
+import { actionCommand } from "../../../util/cmd/Actions.ts";
 
-const strings = (author: string, text: string) => [
-    `<@!${author}> throws a snowball at ${text}!`
-];
-export default new Command(import.meta.url, "snowball")
-    .setDescription("Throw a snowball at someone")
-    .setValidLocation(ValidLocation.GUILD)
-    .addOption(
-        new Command.Option(ApplicationCommandOptionTypes.STRING, "text")
-            .setDescription("The person to throw a snowball at, and any other spicy text you want~!")
-            .setRequired()
-    )
-    .setOptionsParser(interaction => ({
-        text: interaction.data.options.getString("text", true)
-    }))
-    .setExecutor(async function(interaction, { text }) {
-        const r = strings(interaction.user.id, text);
-
-        return interaction.reply({
-            embeds: Util.makeEmbed(true, interaction.user)
-                .setTitle("Brrrr..")
-                .setDescription(r[Math.floor(Math.random() * r.length)])
-                .toJSON(true)
-        });
-    });
+export default actionCommand(import.meta.url, {
+    name: "snowball",
+    description: "Throw a snowball at someone",
+    option: "The person to throw a snowball at, and any other spicy text you want~!",
+    title: "Brrrr..",
+    strings: (author, text) => [
+        `${author} throws a snowball at ${text}!`,
+    ],
+});

@@ -1,12 +1,10 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { sendGenericImage } from "../../../util/Images.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
 
-export default class FursuitComponent extends BaseComponent {
-    action = "new";
-    command = "fursuit";
-
-    protected override handle(interaction: ComponentInteraction) {
-        return Util.handleGenericImage(interaction, this.command);
-    }
-}
+export default defineComponent({
+    command: "fursuit",
+    action: "new",
+    async handle(interaction) {
+        await sendGenericImage(interaction, "fursuit");
+    },
+});

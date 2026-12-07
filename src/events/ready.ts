@@ -1,52 +1,33 @@
-/* eslint-disable unused-imports/no-unused-imports */
-import db from "../db/index.js";
-import Autocomplete from "../interactions/autocomplete/index.js";
-import ClientEvent from "../util/ClientEvent.js";
-import Components from "../interactions/components/index.js";
-import Preferences from "../util/preferences/index.js";
-import Settings from "../util/settings/index.js";
-import ModLogHandler from "../util/handlers/ModLogHandler.js";
-import TimedModerationHandler from "../util/handlers/TimedModerationHandler.js";
-import StatsHandler from "../util/StatsHandler.js";
-import Config from "../config/index.js";
-import Modals from "../interactions/modals/index.js";
-import WebhookFailureHandler from "../util/handlers/LoggingWebhookFailureHandler.js";
-import AutoPostingService from "../services/AutoPosting.js";
-import FurryBotStatusService from "../services/FurryBotStatus.js";
-import AutoPostingWebhookFailureHandler from "../util/handlers/AutoPostingWebhookFailureHandler.js";
-import WelcomeMessageHandler from "../util/handlers/WelcomeMessageHandler.js";
-import BotListUpdater from "../util/handlers/BotListUpdater.js";
-import Logger from "@uwu-codes/logger";
-import { Time } from "@uwu-codes/utils";
+import { startAutoPosting } from "../util/AutoPosting.ts";
+import { startBotLists } from "../util/BotLists.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { registerCommands } from "../util/cmd/Registration.ts";
+import { getPresence } from "../util/Constants.ts";
+import { startFurryBotStatus } from "../util/FurryBotStatus.ts";
+import { startGuildCleanup } from "../util/GuildCleanup.ts";
+import { getLogger } from "../util/Logger.ts";
+import { track } from "../util/Stats.ts";
+import { ms } from "../util/Time.ts";
+import { startTimedModeration } from "../util/TimedModeration.ts";
 
-export default new ClientEvent("ready", async function readyEvent() {
-    if (this.firstReady === true) {
-        return Logger.getLogger("Ready").warn("Ready event called after first ready, ignoring.");
+let ready = false;
+export default defineEvent("ready", async function readyEvent() {
+    const log = getLogger("Ready");
+    if (ready) {
+        log.warn("Ready event called after first ready, ignoring.");
+        return;
     }
-    this.firstReady = true;
-    await db.initIfNotReady();
-    await Settings.loadAll();
-    await Preferences.loadAll();
-    await Components.loadAll();
-    await Modals.loadAll();
-    await Autocomplete.loadAll();
-    await ModLogHandler.init(this);
-    await WelcomeMessageHandler.init(this);
-    await TimedModerationHandler.init(this);
-    await this.registerCommands();
-    await this.startAPIServer();
-    await WebhookFailureHandler.init(this);
-    await AutoPostingWebhookFailureHandler.init(this);
-    await BotListUpdater.init(this);
-    this.readyTime = process.hrtime.bigint();
-    this.presenceUpdateInterval = setInterval(async() => {
-        const presence = Config.getPresence();
-        if (presence) {
-            await this.editStatus(presence.status, presence.activities);
-        }
-    }, 1e3);
-    await AutoPostingService.register();
-    void FurryBotStatusService.register();
-    Logger.info(`Ready as ${this.user.username}#${this.user.discriminator} in ${Time.ms((this.readyTime - this.initTime) / 1000000n, { words: true, ms: true, shortMS: true })}`);
-    StatsHandler.track("READY");
+    ready = true;
+    await registerCommands(this);
+    startTimedModeration(this);
+    startGuildCleanup(this);
+    startAutoPosting(this);
+    startFurryBotStatus();
+    startBotLists(this);
+    setInterval(() => {
+        const presence = getPresence();
+        if (presence) this.editStatus(presence.status, presence.activities).catch((err: unknown) => { log.warn("Failed to update the status:", err); });
+    }, 1000);
+    log.info(`Ready as ${this.user.tag} in ${ms(Math.round(performance.now()), { words: true, ms: true, shortMS: true })}`);
+    track("READY");
 });

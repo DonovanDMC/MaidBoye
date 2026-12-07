@@ -1,43 +1,16 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import WelcomeMessageHandler from "../util/handlers/WelcomeMessageHandler.js";
-import InviteTracker from "../util/InviteTracker.js";
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { trackJoin } from "../util/InviteTracker.ts";
+import { sendLog } from "../util/Logging.ts";
+import { memberInfo } from "../util/MemberInfo.ts";
+import { sendWelcome } from "../util/Welcome.ts";
 
-export default new ClientEvent("guildMemberAdd", async function guildMemberAddEvent(member) {
-    await WelcomeMessageHandler.handle(member, "join");
-    await InviteTracker.handleJoin(member);
-
-    const events = await LogEvent.getType(member.guildID, LogEvents.MEMBER_ADD);
-    if (events.length === 0) {
-        return;
-    }
-
-    const badges = Util.formatBadges(member);
-    const flags = Util.formatFlags(member);
-    const embed = Util.makeEmbed(true)
-        .setTitle("Member Joined")
-        .setColor(Colors.green)
-        .addField("Member Info", [
-            `User: **${member.tag}** (${member.mention})`,
-            ...(member.nick ? [`Nickname: **${member.nick}**`] : []),
-            `Roles: ${member.roles.map(r => `<@&${r}>`).join(" ")}`,
-            `Created At: ${Util.formatDiscordTime(member.createdAt, "short-datetime", true)}`,
-            `Pending: **${member.pending ? "Yes" : "No"}**`,
-            ...(badges === "" ? [] : [
-                "",
-                "**Badges**:",
-                badges
-            ]),
-            ...(flags === "" ? [] : [
-                "",
-                "**Flags**:",
-                flags
-            ])
-        ].join("\n"), false);
-
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("guildMemberAdd", async function guildMemberAddEvent(member) {
+    await sendWelcome(this, member, "join");
+    await trackJoin(this, member);
+    await sendLog(this, member.guildID, LogEvents.MEMBER_ADD, () => ({
+        embeds: makeEmbed(true).setTitle("Member Joined").setColor(Colors.green).addField("Member Info", memberInfo(member), false).toJSON(true),
+    }));
 });

@@ -1,121 +1,27 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { AuditLogActionTypes, ChannelFlags, ChannelTypes, type EmbedOptions } from "oceanic.js";
-import { Time } from "@uwu-codes/utils";
+import { AuditLogActionTypes, ChannelFlags } from "oceanic.js";
 
-export default new ClientEvent("threadUpdate", async function threadUpdateEvent(thread, oldThread) {
-    if (oldThread === null) {
-        return;
-    }
-    const events = await LogEvent.getType(thread.guildID, LogEvents.THREAD_UPDATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { findAuditLogEntry } from "../util/AuditLog.ts";
+import { getFlags } from "../util/Bits.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { sendLog, UpdateLog } from "../util/Logging.ts";
+import { readableConstant } from "../util/Strings.ts";
+import { ms } from "../util/Time.ts";
 
-    const embeds: Array<EmbedOptions> = [];
+const slowmode = (seconds: number): string => (seconds === 0 ? "None" : ms(seconds * 1000, { words: true }));
 
-    const oldFlags = Util.getFlagsArray(ChannelFlags, oldThread.flags);
-    const newFlags = Util.getFlagsArray(ChannelFlags, thread.flags);
-    const addedFlags = newFlags.filter(flag => !oldFlags.includes(flag));
-    const removedFlags = oldFlags.filter(flag => !newFlags.includes(flag));
-    if (addedFlags.length !== 0 || removedFlags.length !== 0) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                "This thread's flags were updated.",
-                "",
-                "```diff",
-                ...addedFlags.map(flag => `+ ${flag}`),
-                ...removedFlags.map(flag => `- ${flag}`),
-                "```"
-            ])
-            .toJSON()
-        );
-    }
-
-    if (thread.name !== oldThread.name) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                "This thread's name was updated."
-            ])
-            .addField("Old Name", oldThread.name, true)
-            .addField("New Name", thread.name, true)
-            .toJSON()
-        );
-    }
-
-    if (thread.rateLimitPerUser !== oldThread.rateLimitPerUser) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                "This thread's slowmode was updated."
-            ])
-            .addField("Old Slowmode", oldThread.rateLimitPerUser === 0 ? "None" : `${Time.ms(oldThread.rateLimitPerUser * 1000, { words: true })}`, true)
-            .addField("New Slowmode", thread.rateLimitPerUser === 0 ? "None" : `${Time.ms(thread.rateLimitPerUser * 1000, { words: true })}`, true)
-            .toJSON()
-        );
-    }
-
-    if (thread.threadMetadata.archived !== oldThread.threadMetadata.archived) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                `This thread was ${thread.threadMetadata.archived ? "archived" : "unarchived"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (thread.threadMetadata.locked !== oldThread.threadMetadata.locked) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                `This thread was ${thread.threadMetadata.locked ? "locked" : "unlocked"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (thread.type === ChannelTypes.PRIVATE_THREAD && oldThread.type === ChannelTypes.PRIVATE_THREAD && thread.threadMetadata.invitable !== oldThread.threadMetadata.invitable) {
-        embeds.push(Util.makeEmbed(true)
-            .setTitle("Thread Updated")
-            .setColor(Colors.gold)
-            .setDescription([
-                `**Thread:** ${thread.name} (${thread.id})`,
-                `This thread was made ${thread.threadMetadata.invitable ? "invitable" : "uninvitable"}.`
-            ])
-            .toJSON()
-        );
-    }
-
-    if (thread.guild?.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(thread.guild, AuditLogActionTypes.THREAD_UPDATE, e => e.targetID === thread.id);
-        if (entry?.user && entry.isRecent) {
-            const embed = Util.makeEmbed(true)
-                .setTitle("Thread Update: Blame")
-                .setColor(Colors.gold)
-                .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-            embeds.push(embed.toJSON());
-        }
-    }
-
-    for (const log of events) {
-        await log.execute(this, { embeds });
-    }
+export default defineEvent("threadUpdate", async function threadUpdateEvent(thread, oldThread) {
+    if (oldThread === null) return;
+    await sendLog(this, thread.guildID, LogEvents.THREAD_UPDATE, async () => {
+        const log = new UpdateLog("Thread Updated", "thread", `Thread: <#${thread.id}> (${thread.id})`);
+        const before = getFlags(ChannelFlags, oldThread.flags), after = getFlags(ChannelFlags, thread.flags);
+        log.diff("This thread's flags were updated.", after.filter(flag => !before.includes(flag)).map(readableConstant), before.filter(flag => !after.includes(flag)).map(readableConstant));
+        log.change("name", oldThread.name, thread.name, true);
+        log.change("slowmode", slowmode(oldThread.rateLimitPerUser), slowmode(thread.rateLimitPerUser), true);
+        const meta = thread.threadMetadata, oldMeta = oldThread.threadMetadata;
+        if (meta.archived !== oldMeta.archived) log.add(`This thread was ${meta.archived ? "archived" : "unarchived"}.`);
+        if (meta.locked !== oldMeta.locked) log.add(`This thread was ${meta.locked ? "locked" : "unlocked"}.`);
+        if ("invitable" in meta && "invitable" in oldMeta && meta.invitable !== oldMeta.invitable) log.add(`This thread was made ${meta.invitable ? "invitable" : "uninvitable"}.`);
+        return log.finish(async () => findAuditLogEntry(thread.guild, AuditLogActionTypes.THREAD_UPDATE, entry => entry.targetID === thread.id));
+    });
 });

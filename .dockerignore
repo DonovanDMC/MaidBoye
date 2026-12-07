@@ -1,6 +1,8 @@
-node_modules/
-.git
-data/
-test/
-dist/
-.npmrc
+*
+!src
+!scripts
+!db/migrations
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json

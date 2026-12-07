@@ -1,12 +1,6 @@
-import Config from "../../config/index.js";
 import YiffyAPI from "yiffy";
-import debug from "debug";
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-debug.enable("yiffy:*");
-const Yiffy = new YiffyAPI({
-    userAgent: Config.userAgent,
-    apiKey:    Config.yiffyAPIKey
-});
+import Config from "../../config/Config.ts";
 
+const Yiffy = new YiffyAPI({ apiKey: Config.yiffyAPIKey ?? "", userAgent: Config.userAgent });
 export default Yiffy;

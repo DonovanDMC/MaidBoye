@@ -1,12 +1,12 @@
-import type { ComponentInteraction } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import BaseComponent from "../structure/BaseComponent.js";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
 
-export default class MarryNoComponent extends BaseComponent {
-    action = "no";
-    command = "marry";
-
-    override async handleGuild(interaction: ComponentInteraction) {
-        return interaction.editParent(Util.replaceContent({ content: "Better luck next time.." }));
-    }
-}
+export default defineComponent({
+    command: "marry",
+    action: "no",
+    location: ValidLocation.GUILD,
+    async handle(interaction) {
+        await interaction.editParent(replaceContent({ content: "Better luck next time.." }));
+    },
+});

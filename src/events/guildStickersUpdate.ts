@@ -1,185 +1,36 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { StickerFormatTypeNames, StickerTypeNames } from "../util/Names.js";
-import { AuditLogActionTypes, type EmbedOptions, Guild, Routes } from "oceanic.js";
+import { AuditLogActionTypes, type EmbedOptions, type Sticker, StickerFormatTypes, StickerTypes } from "oceanic.js";
 
-export default new ClientEvent("guildStickersUpdate", async function guildStickersUpdateEvent(guild, stickers, oldStickers) {
-    if (oldStickers === null) {
-        return;
-    }
-    const eventsCreate = await LogEvent.getType(guild.id, LogEvents.STICKER_CREATE);
-    const eventsDelete = await LogEvent.getType(guild.id, LogEvents.STICKER_DELETE);
-    const eventsUpdate = await LogEvent.getType(guild.id, LogEvents.STICKER_DELETE);
-    if (eventsCreate.length === 0 && eventsDelete.length === 0 && eventsUpdate.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { compareLists, sendLogList, UpdateLog } from "../util/Logging.ts";
+import { enumName } from "../util/Names.ts";
 
-    const addedStickers = stickers.filter(s => !oldStickers.some(os => os.id === s.id));
-    const removedStickers = oldStickers.filter(s => !stickers.some(os => os.id === s.id));
-    const updatedStickers = stickers.filter(s => !addedStickers.some(os => os.id === s.id) && JSON.stringify(s) !== JSON.stringify(oldStickers.find(os => os.id === s.id)));
+function info(title: string, color: number, sticker: Sticker): Array<EmbedOptions> {
+    const embed = makeEmbed(true).setTitle(title).setColor(color)
+        .addField("Sticker Info", [
+            `Name: **${sticker.name}**`,
+            `ID: **${sticker.id}**`,
+            `Description: **${sticker.description ?? "None"}**`,
+            `Format Type: **${enumName(StickerFormatTypes, sticker.formatType)}**`,
+            `Tags: **${sticker.tags}**`,
+            `Type: **${enumName(StickerTypes, sticker.type)}**`,
+        ].join("\n"), false);
+    if (sticker.formatType !== StickerFormatTypes.LOTTIE) embed.setImage(`https://media.discordapp.net/stickers/${sticker.id}.${sticker.formatType === StickerFormatTypes.GIF ? "gif" : "png"}`);
+    return [embed.toJSON()];
+}
 
-    if (eventsCreate.length !== 0 && addedStickers.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const sticker of addedStickers) {
-            embeds.push(Util.makeEmbed(true)
-                .setTitle("Sticker Created")
-                .setColor(Colors.green)
-                .addField("Sticker Info", [
-                    `Name: **${sticker.name}**`,
-                    `ID: **${sticker.id}**`,
-                    `Description: **${sticker.description ?? "None"}**`,
-                    `Format Type: **${StickerFormatTypeNames[sticker.formatType]}**`,
-                    `Sort Value: **${sticker.sortValue ?? "None"}**`,
-                    `Tags: **${sticker.tags}**`,
-                    `Type: **${StickerTypeNames[sticker.type]}**`
-                ].join("\n"), false)
-                .setImage(`${Routes.CDN_URL}${Routes.STICKER(sticker.id)}`)
-                .toJSON()
-            );
-        }
-
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const ids = new Set(addedStickers.map(s => s.id));
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.STICKER_CREATE, e => e.targetID !== null && ids.has(e.targetID));
-            if (entry?.user && entry.isRecent) {
-                const embed = Util.makeEmbed(true)
-                    .setTitle("Sticker Created: Blame")
-                    .setColor(Colors.gold)
-                    .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                embeds.push(embed.toJSON());
-            }
-        }
-
-        for (const log of eventsCreate) {
-            await log.execute(this, { embeds });
-        }
-    }
-
-    if (eventsDelete.length !== 0 && removedStickers.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const sticker of removedStickers) {
-            embeds.push(Util.makeEmbed(true)
-                .setTitle("Sticker Deleted")
-                .setColor(Colors.red)
-                .addField("Sticker Info", [
-                    `Name: **${sticker.name}**`,
-                    `ID: **${sticker.id}**`,
-                    `Description: **${sticker.description ?? "None"}**`,
-                    `Format Type: **${StickerFormatTypeNames[sticker.formatType]}**`,
-                    `Sort Value: **${sticker.sortValue ?? "None"}**`,
-                    `Tags: **${sticker.tags}**`,
-                    `Type: **${StickerTypeNames[sticker.type]}**`
-                ].join("\n"), false)
-                .toJSON()
-            );
-        }
-
-        if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-            const ids = new Set(removedStickers.map(s => s.id));
-            const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.STICKER_DELETE, e => e.targetID !== null && ids.has(e.targetID));
-            if (entry?.user && entry.isRecent) {
-                const embed = Util.makeEmbed(true)
-                    .setTitle("Sticker Deleted: Blame")
-                    .setColor(Colors.gold)
-                    .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                if (entry.reason) {
-                    embed.addField("Reason", entry.reason, false);
-                }
-                embeds.push(embed.toJSON());
-            }
-        }
-        for (const log of eventsDelete) {
-            await log.execute(this, { embeds });
-        }
-    }
-
-    if (eventsUpdate.length !== 0 && updatedStickers.length !== 0) {
-        const embeds: Array<EmbedOptions> = [];
-        for (const sticker of removedStickers) {
-            const old = oldStickers.find(e => e.id === sticker.id)!;
-            if (sticker.description !== old.description) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Sticker Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Sticker: **${sticker.name}** (${sticker.id})`,
-                        "This sticker's description was updated."
-                    ])
-                    .addField("Old Description", old.description ?? "None", true)
-                    .addField("New Description", sticker.description ?? "None", true)
-                    .toJSON()
-                );
-            }
-
-            if (sticker.name !== old.name) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Sticker Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Sticker: **${sticker.name}** (${sticker.id})`,
-                        "This sticker's name was updated."
-                    ])
-                    .addField("Old Name", old.name, true)
-                    .addField("New Name", sticker.name, true)
-                    .toJSON()
-                );
-            }
-
-            if (sticker.sortValue !== old.sortValue) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Sticker Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Sticker: **${sticker.name}** (${sticker.id})`,
-                        "This sticker's sort value was updated."
-                    ])
-                    .addField("Old Sort Value", (old.sortValue ?? "None").toString(), true)
-                    .addField("New Sort Value", (sticker.sortValue ?? "None").toString(), true)
-                    .toJSON()
-                );
-            }
-
-            if (sticker.tags !== old.tags) {
-                embeds.push(Util.makeEmbed(true)
-                    .setTitle("Sticker Updated")
-                    .setColor(Colors.gold)
-                    .setDescription([
-                        `Sticker: **${sticker.name}** (${sticker.id})`,
-                        "This sticker's tags were updated."
-                    ])
-                    .addField("Old Tags", old.tags, true)
-                    .addField("New Tags", sticker.tags, true)
-                    .toJSON()
-                );
-            }
-
-            if (embeds.length === 0) {
-                return;
-            }
-
-            if (guild instanceof Guild && guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-                const ids = new Set(updatedStickers.map(s => s.id));
-                const entry = Util.getAuditLogEntry(guild, AuditLogActionTypes.STICKER_UPDATE, e => e.targetID !== null && ids.has(e.targetID));
-                if (entry?.user && entry.isRecent) {
-                    const embed = Util.makeEmbed(true)
-                        .setTitle("Sticker Updated: Blame")
-                        .setColor(Colors.gold)
-                        .setDescription(`**${entry.user.tag}** (${entry.user.mention})`);
-                    if (entry.reason) {
-                        embed.addField("Reason", entry.reason, false);
-                    }
-                    embeds.push(embed.toJSON());
-                }
-            }
-
-            for (const log of eventsUpdate) {
-                await log.execute(this, { embeds });
-            }
-        }
-    }
+export default defineEvent("guildStickersUpdate", async function guildStickersUpdateEvent(guild, stickers, oldStickers) {
+    if (oldStickers === null) return;
+    const { added, removed, updated } = compareLists(stickers, oldStickers);
+    await sendLogList(this, guild, LogEvents.STICKER_CREATE, added, sticker => info("Sticker Created", Colors.green, sticker), "Sticker Created: Blame", AuditLogActionTypes.STICKER_CREATE);
+    await sendLogList(this, guild, LogEvents.STICKER_DELETE, removed, sticker => info("Sticker Deleted", Colors.red, sticker), "Sticker Deleted: Blame", AuditLogActionTypes.STICKER_DELETE);
+    await sendLogList(this, guild, LogEvents.STICKER_UPDATE, updated.map(([sticker, old]) => ({ id: sticker.id, sticker, old })), ({ sticker, old }) => {
+        const log = new UpdateLog("Sticker Updated", "sticker", `Sticker: **${sticker.name}** (${sticker.id})`);
+        log.change("description", old.description ?? "None", sticker.description ?? "None", true);
+        log.change("name", old.name, sticker.name, true);
+        log.change("tags", old.tags, sticker.tags, true);
+        return log.embeds;
+    }, "Sticker Updated: Blame", AuditLogActionTypes.STICKER_UPDATE);
 });

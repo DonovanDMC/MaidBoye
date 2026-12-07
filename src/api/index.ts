@@ -1,82 +1,64 @@
-/// <reference path="../util/@types/express.d.ts" />
-import Config from "../config/index.js";
-import StatsHandler from "../util/StatsHandler.js";
-import Logger from "@uwu-codes/logger";
-import express from "express";
-import session from "express-session";
-import ehb from "express-handlebars";
-import morgan from "morgan";
+import { Middleware, Router } from "@yiffy/bun-router";
 
-export const hbs = ehb.create({
-    extname:       "hbs",
-    defaultLayout: "default",
-    layoutsDir:    `${Config.baseDir}/src/api/views/layouts`,
-    partialsDir:   `${Config.baseDir}/src/api/views/partials`
-});
-const app = express()
-    .engine("hbs", hbs.engine)
-    .set("view engine", "hbs")
-    .set("views", `${Config.baseDir}/src/api/views/pages`)
-    .set("view options", { pretty: true })
-    .set("trust proxy", true)
-    .set("x-powered-by", false)
-    .use(express.json())
-    .use(express.urlencoded({ extended: true }))
-    .use(session({
-        name:   "maid",
-        secret: Config.cookieSecret,
-        cookie: {
-            maxAge:   8.64e7,
-            secure:   true,
-            httpOnly: true,
-            domain:   /(?:\d+\.){3}\d+/.test(Config.apiHost) ? Config.apiHost : `.${Config.apiHost}`
+import Config from "../config/Config.ts";
+import { captureError } from "../util/ErrorReporting.ts";
+import { getLogger } from "../util/Logger.ts";
+
+import features from "./routes/features.tsx";
+import leveling from "./routes/leveling.ts";
+import links from "./routes/links.tsx";
+import status from "./routes/status.ts";
+import votes from "./routes/votes.ts";
+import welcome from "./routes/welcome.ts";
+
+import type MaidBoye from "../Client.ts";
+
+const log = getLogger("API");
+const PoweredBy = ["Yiff", "Large Knots", "Bottomless Foxes"];
+
+function withHeaders(res: Response): Response {
+    const headers = new Headers(res.headers);
+    for (const [name, value] of Object.entries({
+        "Referrer-Policy": "no-referrer-when-downgrade",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS, HEAD",
+        "X-Powered-By": PoweredBy[Math.floor(Math.random() * PoweredBy.length)]!,
+    })) if (!headers.has(name)) headers.set(name, value);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+export function createRouter(client: MaidBoye): Router {
+    const router = new Router({ trailingSlash: "ignore" });
+    router.useAll(Middleware.DebugLog("api:"));
+    router.useAll(Middleware.ModifyResponse(withHeaders));
+    router.useAll(Middleware.Recover({
+        handler: (err, req) => {
+            log.error(`Error in ${req.method} ${new URL(req.url).pathname}:`, err);
+            captureError(err, "api", `${req.method} ${new URL(req.url).pathname}`);
+            return new Response("Internal Server Error", { status: 500 });
         },
-        resave:            false,
-        saveUninitialized: true
-    }))
-    .use(morgan("dev"))
-    .use(async(req, res, next) => {
-        req.data ??= {};
-        res.header({
-            "Referrer-Policy":  "no-referrer-when-downgrade",
-            "X-XSS-Protection": [
-                "1",
-                "mode=block",
-                "report=https://yiff.report-uri.com/r/d/xss/enforce"
-            ].join("; "),
-            "Access-Control-Allow-Headers": [
-                "Content-Type",
-                "Authorization"
-            ].join(", "),
-            "Access-Control-Allow-Origin":  "*",
-            "Access-Control-Allow-Methods": [
-                "GET",
-                "POST",
-                "OPTIONS",
-                "HEAD"
-            ].join(", "),
-            "X-Frame-Options": "DENY",
-            "Cache-Control":   "no-cache",
-            "X-Powered-By":    ["Yiff", "Large Knots", "Bottomless Foxes"][Math.floor(Math.random() * 3)]
-        });
-        return next();
-    })
-    .get("/online", async (req, res) => res.status(200).json({
-        success: true,
-        uptime:  process.uptime()
-    }))
-    .get("/session", async(req, res) => res.status(200).json({ id: StatsHandler.SessionID }))
-    .use("/features", (await import("./routes/features.js")).default)
-    .use("/leveling", (await import("./routes/leveling.js")).default)
-    .use("/welcome", (await import("./routes/welcome.js")).default)
-    .use("/links", (await import("./routes/links.js")).default)
-// last 3 param handler = 404, 4 param handler = error
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-    .use(async (req, res, next) => res.status(404).end("Not Found"))
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-    .use(async (err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
-        Logger.getLogger("API").error(err);
-        return res.status(500).end("Internal Server Error");
-    });
+    }));
+    for (const register of [status, features, leveling, links, votes, welcome]) register(router, client);
+    return router;
+}
 
-export default app;
+let server: Bun.Server<unknown> | null = null;
+export function startAPI(client: MaidBoye): void {
+    if (server !== null) return;
+    server = Bun.serve({
+        hostname: Config.api.listener,
+        port: Config.api.port,
+        routes: createRouter(client).toRoutes(),
+        fetch: () => withHeaders(new Response("Not Found", { status: 404 })),
+    });
+    log.info(`Listening on ${server.url.href}`);
+}
+
+export async function stopAPI(): Promise<void> {
+    await server?.stop();
+    server = null;
+}

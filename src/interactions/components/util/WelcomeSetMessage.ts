@@ -1,45 +1,26 @@
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import Util from "../../../util/Util.js";
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import db from "../../../db/index.js";
-import EncryptionHandler from "../../../util/handlers/EncryptionHandler.js";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { PermissionsByName } from "../../../util/Names.ts";
+import { clearPending, getPending } from "../../../util/WelcomeEditor.ts";
 
-export default class WelcomeSetMessageComponent extends BaseComponent {
-    action = "set-message";
-    command = "welcome";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, state: BaseState & { uuid: string; }) {
-        const joinMessage = await db.redis.get(`welcome-set:${interaction.guildID}:${state.uuid}:join`);
-        const leaveMessage = await db.redis.get(`welcome-set:${interaction.guildID}:${state.uuid}:leave`);
-        if (!joinMessage || !leaveMessage) {
-            await interaction.editParent(Util.replaceContent({
-                content: "H-hey! Something went wrong, try again."
-            }));
+export default defineComponent<ValidLocation.GUILD, { uuid: string }>({
+    command: "welcome",
+    action: "set-message",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { uuid }) {
+        if (!interaction.member.permissions.has("MANAGE_GUILD")) {
+            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
             return;
         }
-
-        const gConfig = await GuildConfig.get(interaction.guildID);
-        await gConfig.edit({
-            welcome_join_message:  joinMessage,
-            welcome_leave_message: leaveMessage
-        });
-
-        const oldJoin = await db.redis.get(`welcome-edit:${interaction.guildID}:${state.uuid}:join`);
-        if (oldJoin !== null) {
-            const [token, id] = EncryptionHandler.decrypt(oldJoin).split(":");
-            await interaction.client.rest.interactions.deleteFollowupMessage(interaction.applicationID, token, id).catch(() => null);
+        const pending = await getPending(interaction.guildID, uuid);
+        if (pending === null) {
+            await interaction.editParent(replaceContent({ content: "H-hey! That edit expired, try again." }));
+            return;
         }
-
-        const oldLeave = await db.redis.get(`welcome-edit:${interaction.guildID}:${state.uuid}:leave`);
-        if (oldLeave !== null) {
-            const [token, id] = EncryptionHandler.decrypt(oldLeave).split(":");
-            await interaction.client.rest.interactions.deleteFollowupMessage(interaction.applicationID, token, id).catch(() => null);
-        }
-
-        await interaction.editParent(Util.replaceContent({
-            content: "The welcome message has been updated."
-        }));
-    }
-}
+        await (await GuildConfig.get(interaction.guildID)).edit({ welcome_join_message: pending.join, welcome_leave_message: pending.leave });
+        await clearPending(interaction.guildID, uuid);
+        await interaction.editParent(replaceContent({ content: "The welcome message has been updated." }));
+    },
+});

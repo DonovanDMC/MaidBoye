@@ -1,35 +1,33 @@
-import GuildConfig from "../../../db/Models/GuildConfig.js";
-import type { ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import type { BaseState } from "../../../util/State.js";
-import BaseComponent from "../structure/BaseComponent.js";
-import ModLogHandler from "../../../util/handlers/ModLogHandler.js";
+import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { ValidLocation } from "../../../util/cmd/Command.ts";
+import { defineComponent } from "../../../util/interactions/Handlers.ts";
+import { replaceContent } from "../../../util/Messages.ts";
+import { checkModLog } from "../../../util/ModLog.ts";
 
-export default class ModlogResetComponent extends BaseComponent {
-    action = "reset";
-    command = "modlog";
-
-    override async handleGuild(interaction: ComponentInteraction<ValidLocation.GUILD>, state: BaseState & { hook: string | null; }) {
+export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
+    command: "modlog",
+    action: "reset",
+    location: ValidLocation.GUILD,
+    async handle(interaction, { hook }) {
         if (!interaction.member.permissions.has("MANAGE_GUILD")) {
-            return interaction.editParent(Util.replaceContent({ content: `H-hey! You don't have permission to use that <@!${interaction.user.id}>...` }));
+            await interaction.editParent(replaceContent({ content: `H-hey! You don't have permission to use that <@${interaction.user.id}>...` }));
+            return;
         }
         const gConfig = await GuildConfig.get(interaction.guildID);
-        if (!(await ModLogHandler.check(gConfig))) {
-            return interaction.editParent(Util.replaceContent({ content: "H-hey! The modlog isn't enabled.." }));
+        if (!await checkModLog(this, gConfig)) {
+            await interaction.editParent(replaceContent({ content: "H-hey! The modlog isn't enabled.." }));
+            return;
         }
-
-        if (state.hook === null) {
-            await interaction.editParent(Util.replaceContent({ content: "The modlog has been reset." }));
-        } else {
-            if (gConfig.modlog.webhook?.id !== state.hook) {
-                return interaction.editParent(Util.replaceContent({ content: "H-hey! Something about the modlog has changed, try again." }));
-            }
-
-            await interaction.client.rest.webhooks.delete(state.hook, `Modlog Reset: ${interaction.user.tag} (${interaction. user.id})`)
-                .then(() => interaction.editParent(Util.replaceContent({ content: "The modlog has been reset, and the webhook has been deleted." })))
-                .catch(() => interaction.editParent(Util.replaceContent({ content: "The modlog has been reset. Deleting the webhook failed." })));
+        if (hook !== null && gConfig.modlog.webhook?.id !== hook) {
+            await interaction.editParent(replaceContent({ content: "H-hey! Something about the modlog has changed, try again." }));
+            return;
         }
-
         await gConfig.resetModLog();
-    }
-}
+        if (hook === null) {
+            await interaction.editParent(replaceContent({ content: "The modlog has been reset." }));
+            return;
+        }
+        const deleted = await this.rest.webhooks.delete(hook, `Modlog Reset: ${interaction.user.tag} (${interaction.user.id})`).then(() => true, () => false);
+        await interaction.editParent(replaceContent({ content: deleted ? "The modlog has been reset, and the webhook has been deleted." : "The modlog has been reset. Deleting the webhook failed." }));
+    },
+});

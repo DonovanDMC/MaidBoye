@@ -1,0 +1,8 @@
+[install]
+# only versions that have been out for at least two weeks, in seconds
+minimumReleaseAge = 1209600
+# our own packages. ws is only here because oceanic.js 1.16 needs 8.23.1, remove it after 2026-12-11
+minimumReleaseAgeExcludes = ["ws", "@yiffy/bun-router", "@yiffy/config", "@yiffy/debug", "@yiffy/ratelimiter", "@uwu-codes/eslint-config", "e621", "e621-openapi", "yiffy", "cheweyapi", "imgen", "oceanic.js", "@oceanicjs/builders"]
+
+[test]
+preload = ["./test/preload.ts"]

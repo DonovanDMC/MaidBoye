@@ -1,40 +1,24 @@
-import Command from "../../../util/cmd/Command.js";
-import Config from "../../../config/index.js";
 import { ComponentBuilder } from "@oceanicjs/builders";
+
+import Command from "../../../util/cmd/Command.ts";
+import { Links } from "../../../util/Constants.ts";
+
 import type { MessageActionRow } from "oceanic.js";
 
 export default new Command(import.meta.url, "links")
     .setDescription("Get some of my important links")
     .setAck("ephemeral-user")
     .setCooldown(3e3)
-    .setExecutor(async function(interaction) {
-        return interaction.reply({
-            content:    "H-here's some links that might interest you!",
+    .setExecutor(async function (interaction) {
+        await interaction.reply({
+            content: "H-here's some links that might interest you!",
             components: new ComponentBuilder<MessageActionRow>(3)
-                .addURLButton({
-                    url:   Config.discordLink,
-                    label: "Support Server"
-                })
-                .addURLButton({
-                    url:   Config.twitterLink,
-                    label: "Twitter"
-                })
-                .addURLButton({
-                    url:   Config.webLink,
-                    label: "Website"
-                })
-                .addURLButton({
-                    url:   Config.devLink,
-                    label: "Developer"
-                })
-                .addURLButton({
-                    url:   Config.donationLink,
-                    label: "Donate"
-                })
-                .addURLButton({
-                    url:   Config.inviteLink,
-                    label: "Invite"
-                })
-                .toJSON()
+                .addURLButton({ url: Links.discord, label: "Support Server" })
+                .addURLButton({ url: Links.twitter, label: "Twitter" })
+                .addURLButton({ url: Links.web, label: "Website" })
+                .addURLButton({ url: Links.dev, label: "Developer" })
+                .addURLButton({ url: Links.donation, label: "Donate" })
+                .addURLButton({ url: Links.invite, label: "Invite" })
+                .toJSON(),
         });
     });

@@ -1,45 +1,17 @@
-import ClientEvent from "../util/ClientEvent.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import Util from "../util/Util.js";
-import { Colors } from "../util/Constants.js";
-import { GuildScheduledEventEntityTypeNames, GuildScheduledEventPrivacyLevelNames, GuildScheduledEventStatusNames } from "../util/Names.js";
 import { AuditLogActionTypes } from "oceanic.js";
 
-export default new ClientEvent("guildScheduledEventCreate", async function guildScheduledEventCreateEvent(event) {
-    const events = await LogEvent.getType(event.guildID, LogEvents.SCHEDULED_EVENT_CREATE);
-    if (events.length === 0) {
-        return;
-    }
+import { LogEvents } from "../db/Models/LogEvent.ts";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { Colors } from "../util/Constants.ts";
+import { makeEmbed } from "../util/Embeds.ts";
+import { sendLogEmbed } from "../util/Logging.ts";
+import { scheduledEventInfo } from "../util/LogInfo.ts";
 
-    const embed = Util.makeEmbed(true)
-        .setTitle("Scheduled Event Created")
-        .setColor(Colors.green)
-        .addField("Event Info", [
-            `Name: **${event.name}**`,
-            `Channel: **${event.channelID ?? "N/A"}**`,
-            `Description: **${event.description ?? "None"}**`,
-            `Location: **${event.entityMetadata?.location ?? "None"}**`,
-            `Entity Type: **${GuildScheduledEventEntityTypeNames[event.entityType]}**`,
-            `Privacy Level: **${GuildScheduledEventPrivacyLevelNames[event.privacyLevel]}**`,
-            `Scheduled Start Time: **${Util.formatDiscordTime(event.scheduledStartTime, "short-datetime", true)}**`,
-            `Scheduled End Time: **${event.scheduledEndTime === null ? "None" : Util.formatDiscordTime(event.scheduledEndTime, "short-datetime", true)}**`,
-            `Status: **${GuildScheduledEventStatusNames[event.status]}**`
-        ].join("\n"), false);
-    if (event.image) {
-        embed.setImage(event.imageURL()!);
-    }
+import type { EmbedBuilder } from "@oceanicjs/builders";
 
-    if (event.guild.clientMember.permissions.has("VIEW_AUDIT_LOG")) {
-        const entry = Util.getAuditLogEntry(event.guild, AuditLogActionTypes.GUILD_SCHEDULED_EVENT_CREATE, e => e.targetID === event.id);
-        if (entry?.user && entry.isRecent) {
-            embed.addField("Blame", `**${entry.user.tag}** (${entry.user.tag})`, false);
-            if (entry.reason) {
-                embed.addField("Reason", entry.reason, false);
-            }
-        }
-    }
+const withImage = (embed: EmbedBuilder, image: string | null): EmbedBuilder => (image === null ? embed : embed.setImage(image));
 
-    for (const log of events) {
-        await log.execute(this, { embeds: embed.toJSON(true) });
-    }
+export default defineEvent("guildScheduledEventCreate", async function guildScheduledEventCreateEvent(event) {
+    await sendLogEmbed(this, event.guild, LogEvents.SCHEDULED_EVENT_CREATE, (): EmbedBuilder => withImage(makeEmbed(true).setTitle("Scheduled Event Created").setColor(Colors.green).addField("Event Info", scheduledEventInfo(event), false), event.imageURL()),
+        AuditLogActionTypes.GUILD_SCHEDULED_EVENT_CREATE, entry => entry.targetID === event.id);
 });

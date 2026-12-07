@@ -1,13 +1,18 @@
-FROM node:20-alpine
+FROM oven/bun:1.4.4-alpine
+
+ENV TZ=America/Chicago
+ENV NODE_ENV=production
+ENV MAIDBOYE_DATA_DIR=/data
+ENV MAIDBOYE_API_LISTENER=0.0.0.0
 
 WORKDIR /app
-RUN apk add --no-cache --virtual build python3 build-base g++ cairo-dev jpeg-dev pango-dev giflib-dev 
-RUN apk add --no-cache lsof ffmpeg git cairo jpeg pango giflib
-RUN apk del build
-COPY package.json package-lock.json ./
-RUN npm install
-COPY . .
-RUN npm run build
-RUN npx patch-package
-RUN npm prune --prod
-CMD ["node", "--no-warnings", "--no-deprecation", "--experimental-specifier-resolution=node", "dist/src/index.js"]
+COPY package.json bun.lock bunfig.toml ./
+RUN bun install --frozen-lockfile --production --ignore-scripts
+COPY --chown=bun:bun . .
+# shown in /info. last, so a new commit doesn't throw away the cached layers above
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=$GIT_COMMIT
+# owned by bun, so a new volume mounted here is too
+RUN mkdir -p /data && chown bun:bun /data
+USER bun
+CMD ["bun", "run", "src/index.ts"]

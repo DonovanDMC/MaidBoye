@@ -1,66 +1,41 @@
-import Util from "./Util.js";
-import LogEvent, { LogEvents } from "../db/Models/LogEvent.js";
-import db from "../db/index.js";
-import type MaidBoye from "../main.js";
-import type { Invite, Member } from "oceanic.js";
+import { type Guild, type Member } from "oceanic.js";
 
-export default class InviteTracker {
-    static async handleJoin(member: Member) {
-        const events = await LogEvent.getType(member.guildID, LogEvents.INVITE_TRACKING);
-        if (events.length === 0) {
-            return;
-        }
+import LogEvent, { LogEvents } from "../db/Models/LogEvent.ts";
+import Redis from "../db/Redis.ts";
 
-        const invites = await member.guild.getInvites();
-        const values = Object.fromEntries((await db.redis.mget(invites.map(i => `invites:${member.guildID}:${i.code}`))).map((val, index) => [invites[index].code, val === null ? 0 : Number(val)]));
-        let invite: Invite | undefined;
-        for (const i of invites) {
-            if (values[i.code] === undefined) {
-                continue;
-            }
-            if (values[i.code] < i.uses) {
-                invite = i;
-                break;
-            }
-        }
+import { makeEmbed } from "./Embeds.ts";
 
-        if (invite === undefined) {
-            return;
-        }
+import type MaidBoye from "../Client.ts";
 
-        if (invites.length !== 0) {
-            await db.redis.mset(invites.flatMap(i => [`invites:${member.guildID}:${i.code}`, i.uses]));
-        }
-        for (const event of events) {
-            await event.execute(member.client as MaidBoye, {
-                embeds: Util.makeEmbed(true, member)
-                    .setTitle("Invite Tracking")
-                    .setDescription(`${member.mention} joined using the invite **https://discord.gg/${invite.code}**`)
-                    .toJSON(true)
-            });
-        }
+// invites:<guild>:<code> holds each invite's uses, a join is whichever went up
+const key = (guild: string, code: string): string => `invites:${guild}:${code}`;
+
+export async function seedInvites(guild: Guild): Promise<void> {
+    const invites = await guild.getInvites();
+    if (invites.length !== 0) await Redis.send("MSET", invites.flatMap(invite => [key(guild.id, invite.code), String(invite.uses)]));
+}
+
+export async function trackJoin(client: MaidBoye, member: Member): Promise<void> {
+    const events = await LogEvent.getType(member.guildID, LogEvents.INVITE_TRACKING);
+    if (events.length === 0) return;
+    const invites = await member.guild.getInvites();
+    if (invites.length === 0) return;
+    const saved = await Redis.send("MGET", invites.map(invite => key(member.guildID, invite.code))) as Array<string | null>;
+    const used = invites.find((invite, i) => saved[i] !== null && Number(saved[i]) < invite.uses);
+    await Redis.send("MSET", invites.flatMap(invite => [key(member.guildID, invite.code), String(invite.uses)]));
+    if (used === undefined) return;
+    for (const event of events) {
+        await event.execute(client, {
+            embeds: makeEmbed(true, member).setTitle("Invite Tracking").setDescription(`${member.mention} joined using the invite **https://discord.gg/${used.code}**`).toJSON(true),
+        });
     }
+}
 
-    static async trackCreate(guild: string, code: string) {
-        const events = await LogEvent.getType(guild, LogEvents.INVITE_TRACKING);
-        if (events.length === 0) {
-            return;
-        }
+export async function trackCreate(guild: string, code: string): Promise<void> {
+    if ((await LogEvent.getType(guild, LogEvents.INVITE_TRACKING)).length === 0) return;
+    await Redis.set(key(guild, code), "0");
+}
 
-        await db.redis.set(`invites:${guild}:${code}`, 0);
-    }
-
-    static async trackDelete(guild: string, code: string) {
-        const events = await LogEvent.getType(guild, LogEvents.INVITE_TRACKING);
-        if (events.length === 0) {
-            return;
-        }
-
-        const uses = await db.redis.get(`invites:${guild}:${code}`);
-        if (uses === null) {
-            return;
-        }
-
-        await db.redis.del(`invites:${guild}:${code}`);
-    }
+export async function trackDelete(guild: string, code: string): Promise<void> {
+    await Redis.del(key(guild, code));
 }

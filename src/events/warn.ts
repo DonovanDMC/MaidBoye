@@ -1,6 +1,6 @@
-import ClientEvent from "../util/ClientEvent.js";
-import Logger from "@uwu-codes/logger";
+import { defineEvent } from "../util/ClientEvent.ts";
+import { getLogger } from "../util/Logger.ts";
 
-export default new ClientEvent("warn", async function warnEvent(info, id) {
-    Logger.getLogger(`Warning${id ? ` | Shard #${id}` : ""}`).warn(info);
+export default defineEvent("warn", function warnEvent(info, shard) {
+    getLogger(`Warning${shard === undefined ? "" : ` | Shard #${shard.id}`}`).warn(info);
 });

@@ -1,75 +1,59 @@
-import Command from "../../../util/cmd/Command.js";
-import Util from "../../../util/Util.js";
-import CommandHandler from "../../../util/cmd/CommandHandler.js";
-import Config from "../../../config/index.js";
-import lock from "../../../../package-lock.json" assert { type: "json" };
-import pkg from "../../../../package.json" assert { type: "json" };
-import ServicesManager from "../../../util/ServicesManager.js";
+import { freemem, totalmem, uptime } from "node:os";
+
 import { ComponentBuilder } from "@oceanicjs/builders";
-import { Strings, Time } from "@uwu-codes/utils";
-import { GATEWAY_VERSION, REST_VERSION, VERSION, type MessageActionRow } from "oceanic.js";
-import { freemem, totalmem } from "node:os";
-import { memoryUsage, uptime } from "node:process";
+import { GATEWAY_VERSION, type MessageActionRow, REST_VERSION, VERSION } from "oceanic.js";
+
+import Config from "../../../config/Config.ts";
+import Command, { inGuild } from "../../../util/cmd/Command.ts";
+import CommandHandler from "../../../util/cmd/CommandHandler.ts";
+import { emojis, Links } from "../../../util/Constants.ts";
+import { makeEmbed } from "../../../util/Embeds.ts";
+import { formatBytes } from "../../../util/Strings.ts";
+import { ms, secondsToHMS } from "../../../util/Time.ts";
+import { cpuUsage } from "../../../util/Usage.ts";
+
+const dot = emojis.default.dot;
 
 export default new Command(import.meta.url, "info")
     .setDescription("Get some information about me..")
     .setAck("ephemeral-user")
     .setCooldown(3e3)
-    .setExecutor(async function(interaction) {
-        const usage = await ServicesManager.getMemoryUsage();
-        const names: Record<string, string> = {
-            "auto-posting":     "Autoposting",
-            "furry-bot-status": "FurryBot Status"
-        };
-        return interaction.reply({
-            embeds: Util.makeEmbed(true, interaction.user)
-                .setDescription(
+    .setExecutor(async function (interaction) {
+        const memory = process.memoryUsage();
+        const up = process.uptime();
+        await interaction.reply({
+            embeds: makeEmbed(true, interaction.user)
+                .setDescription([
                     "**Stats/General**:",
-                    `${Config.emojis.default.dot} System Memory: **${Strings.formatBytes(totalmem() - freemem(), 2)}** / **${Strings.formatBytes(totalmem(), 2)}**`,
-                    `${Config.emojis.default.dot} Process Memory: **${Strings.formatBytes(memoryUsage().heapUsed, 2)}** / **${Strings.formatBytes(memoryUsage().heapTotal, 2)}**`,
-                    ...Object.entries(usage).map(([k, v]) => `${Config.emojis.default.dot} [Service] ${names[k] ?? k}: **${Strings.formatBytes(v.heapUsed, 2)}** / **${Strings.formatBytes(v.heapTotal, 2)}**`),
-                    `${Config.emojis.default.dot} CPU Usage: **${this.cpuUsage}%**`,
-                    `${Config.emojis.default.dot} Uptime: ${Time.ms(uptime() * 1000, { seconds: true, ms: false })} (${Time.secondsToHMS(uptime())})`,
-                    ...("guild" in interaction && interaction.guild ? [`${Config.emojis.default.dot} Shard: **${interaction.guild.shard.id + 1}**/**${this.shards.size}**`] : []),
-                    `${Config.emojis.default.dot} Guilds: **${this.guilds.size}**`,
-                    `${Config.emojis.default.dot} Large Guilds: **${this.guilds.filter(g => g.large).length}**`,
-                    `${Config.emojis.default.dot} Channels: **${Object.keys(this.channelGuildMap).length}**`,
-                    `${Config.emojis.default.dot} Users: **${this.users.size}**`,
-                    `${Config.emojis.default.dot} Commands: **${CommandHandler.commands.length}** (**${CommandHandler.categories.length}** categories)`,
+                    `${dot} System Memory: **${formatBytes(totalmem() - freemem(), 2)}** / **${formatBytes(totalmem(), 2)}**`,
+                    `${dot} Process Memory: **${formatBytes(memory.rss, 2)}** (heap **${formatBytes(memory.heapUsed, 2)}** / **${formatBytes(memory.heapTotal, 2)}**)`,
+                    `${dot} CPU Usage: **${cpuUsage()}%**`,
+                    `${dot} Uptime: ${ms(up * 1000, { seconds: true, ms: false })} (${secondsToHMS(up)})`,
+                    `${dot} System Uptime: ${ms(uptime() * 1000, { seconds: true, ms: false })}`,
+                    ...inGuild(interaction) ? [`${dot} Shard: **${interaction.guild.shard.id + 1}**/**${this.shards.size}**`] : [],
+                    `${dot} Guilds: **${this.guilds.size}**`,
+                    `${dot} Large Guilds: **${this.guilds.filter(guild => guild.large).length}**`,
+                    `${dot} Channels: **${this.channelGuildMap.size}**`,
+                    `${dot} Users: **${this.users.size}**`,
+                    `${dot} Commands: **${CommandHandler.all.length}** (**${CommandHandler.categories.length}** categories)`,
                     "",
                     "**Developers**:",
-                    `${Config.emojis.default.dot} [Creator] [Donovan_DMC](${Config.devLink})`,
+                    `${dot} [Creator] [Donovan_DMC](${Links.dev})`,
                     "",
                     "**Other**:",
-                    `${Config.emojis.default.dot} Library: ${VERSION.includes("-dev") ? `[Oceanic@${VERSION.split(".").at(-1)!}](https://github.com/OceanicJS/Oceanic/tree/${VERSION.split(".").at(-1)!}) (**${VERSION}**, \`${VERSION.split(".").at(-1)!}\`)` : `[Oceanic](https://github.com/OceanicJS/Oceanic/tree/${VERSION}) (**${VERSION}**)`}`,
-                    `${Config.emojis.default.dot} API Version: **v${REST_VERSION}**`,
-                    `${Config.emojis.default.dot} Gateway Version: **v${GATEWAY_VERSION}**`,
-                    `${Config.emojis.default.dot} Version: **${pkg.version}** (Build Date: ${pkg.buildDate === null ? "Unknown" : Util.formatDiscordTime(Number(pkg.buildDate), "short-date", true)})`,
-                    `${Config.emojis.default.dot} Node Version: **${process.version}**`,
-                    `${Config.emojis.default.dot} Typescript Version: **${lock.packages["node_modules/typescript"].version}**`
-                )
+                    `${dot} Library: [Oceanic](https://github.com/OceanicJS/Oceanic/tree/${VERSION}) (**${VERSION}**)`,
+                    `${dot} API Version: **v${REST_VERSION}**`,
+                    `${dot} Gateway Version: **v${GATEWAY_VERSION}**`,
+                    `${dot} Version: **${Config.version}** (\`${Config.gitCommit.slice(0, 7)}\`)`,
+                    `${dot} Bun Version: **${Bun.version}**`,
+                ].join("\n"))
                 .toJSON(true),
             components: new ComponentBuilder<MessageActionRow>()
-                .addURLButton({
-                    url:   Config.discordLink,
-                    label: "Support Server"
-                })
-                .addURLButton({
-                    url:   Config.webLink,
-                    label: "Website"
-                })
-                .addURLButton({
-                    url:   Config.privacyPolicyLink,
-                    label: "Privacy Policy"
-                })
-                .addURLButton({
-                    url:   Config.devLink,
-                    label: "Developer"
-                })
-                .addURLButton({
-                    url:   Config.donationLink,
-                    label: "Donate"
-                })
-                .toJSON()
+                .addURLButton({ url: Links.discord, label: "Support Server" })
+                .addURLButton({ url: Links.web, label: "Website" })
+                .addURLButton({ url: Links.privacyPolicy, label: "Privacy Policy" })
+                .addURLButton({ url: Links.dev, label: "Developer" })
+                .addURLButton({ url: Links.donation, label: "Donate" })
+                .toJSON(),
         });
     });
