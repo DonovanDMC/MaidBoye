@@ -36,3 +36,13 @@ export function captureError(error: unknown, type: string, context?: string): st
         extra: context === undefined ? undefined : { context },
     });
 }
+
+/** A link that opens the event's issue in bugsink. The dsn is https://key@host/project, and bugsink only takes the id with dashes */
+export function bugsinkLink(id: string, dsn = Config.bugsinkDSN): string | null {
+    if (dsn === null || !/^[\da-f]{32}$/i.test(id)) return null;
+    const url = URL.parse(dsn);
+    if (url === null) return null;
+    const base = url.pathname.replace(/\/[^/]*\/?$/, "");
+    const uuid = `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
+    return `${url.protocol}//${url.host}${base}/issues/event/${uuid}/`;
+}

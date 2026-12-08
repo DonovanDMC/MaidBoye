@@ -71,19 +71,31 @@ function fitText(ctx: SKRSContext2D, text: string, font: string, size: number, m
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, "0")}`;
 
+function gradient(ctx: SKRSContext2D, colors: Array<string>, x0: number, y0: number, x1: number, y1: number): SKRSContext2D["fillStyle"] {
+    if (colors.length === 1) return colors[0]!;
+    const fill = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const [i, color] of colors.entries()) fill.addColorStop(i / (colors.length - 1), color);
+    return fill;
+}
+
 export interface RankCardOptions {
+    // gradient stops from their cosmetics, null for the defaults
+    accent?: Array<string> | null;
+    background?: Array<string> | null;
+    // emojis for badges that aren't discord's, like voting ones
+    extraBadges?: Array<string>;
     rank: number | null;
     total: number;
     user: User;
     xp: LevelInfo;
 }
 
-export async function createRankCard({ rank, total, user, xp }: RankCardOptions): Promise<Buffer> {
+export async function createRankCard({ accent = null, background = null, extraBadges = [], rank, total, user, xp }: RankCardOptions): Promise<Buffer> {
     const flags = getFlags(UserFlags, user.publicFlags).filter(flag => BadgeEmojis[flag] !== undefined);
-    const badgeURLs = [...flags.map(flag => emojiURL(BadgeEmojis[flag]!)), ...(CustomBadges[user.id] ?? [])];
+    const badgeURLs = [...flags.map(flag => emojiURL(BadgeEmojis[flag]!)), ...(CustomBadges[user.id] ?? []), ...extraBadges.map(emojiURL)];
     const [avatar, banner, ...badgeImages] = await Promise.all([
         getImage(user.avatarURL("png", 256)),
-        getImage(user.bannerURL("png", 1024)),
+        background === null ? getImage(user.bannerURL("png", 1024)) : null,
         ...badgeURLs.map(getImage),
     ]);
 
@@ -92,7 +104,7 @@ export async function createRankCard({ rank, total, user, xp }: RankCardOptions)
 
     roundedRect(ctx, 0, 0, WIDTH, HEIGHT, 24);
     ctx.clip();
-    ctx.fillStyle = hex(user.accentColor ?? 0x2C2F33);
+    ctx.fillStyle = background === null ? hex(user.accentColor ?? 0x2C2F33) : gradient(ctx, background, 0, 0, WIDTH, HEIGHT);
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     if (banner) {
         const scale = Math.max(WIDTH / banner.width, HEIGHT / banner.height);
@@ -146,9 +158,11 @@ export async function createRankCard({ rank, total, user, xp }: RankCardOptions)
     ctx.fill();
     const progress = required === 0 ? 0 : Math.min(xp.leftover / required, 1);
     if (progress > 0) {
-        ctx.fillStyle = hex(Colors.violet);
         // never thinner than its rounded ends
-        roundedRect(ctx, textX, barY, Math.max(textWidth * progress, barHeight), barHeight, barHeight / 2);
+        const filled = Math.max(textWidth * progress, barHeight);
+        // stretched over what's filled, so all of it shows
+        ctx.fillStyle = accent === null ? hex(Colors.violet) : gradient(ctx, accent, textX, barY, textX + filled, barY);
+        roundedRect(ctx, textX, barY, filled, barHeight, barHeight / 2);
         ctx.fill();
     }
     ctx.fillStyle = "#FFFFFF";

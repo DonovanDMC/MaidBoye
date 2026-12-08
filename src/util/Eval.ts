@@ -48,10 +48,8 @@ function takeFlags(input: string): { code: string; deleteMessage: boolean; raw: 
     return { code: code.trim(), deleteMessage, raw, silent };
 }
 
-export async function runEval(client: MaidBoye, msg: Message): Promise<boolean> {
-    if (!Config.developers.includes(msg.author.id)) return false;
-    const input = new RegExp(`^<@!?${client.user.id}> eval (.+)`, "s").exec(msg.content)?.[1];
-    if (input === undefined) return false;
+/** Runs the code and posts what came out. -d deletes their message, -s only logs it, -r shows it as a string */
+export async function runEval(client: MaidBoye, msg: Message, input: string): Promise<void> {
     const { code, deleteMessage, raw, silent } = takeFlags(input);
     if (deleteMessage) await msg.delete().catch(() => null);
 
@@ -73,7 +71,7 @@ export async function runEval(client: MaidBoye, msg: Message): Promise<boolean> 
     if (silent) {
         log.info("Silent eval result:", formatted);
         log.info("Silent eval time:", time);
-        return true;
+        return;
     }
     let out = raw ? String(result) : formatted, file: string | undefined;
     if (out.length >= 750) {
@@ -95,5 +93,4 @@ export async function runEval(client: MaidBoye, msg: Message): Promise<boolean> 
         files: file === undefined ? undefined : [{ name: "output.txt", contents: Buffer.from(file) }],
         allowedMentions: { everyone: false, roles: false, users: false },
     });
-    return true;
 }

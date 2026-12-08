@@ -89,9 +89,9 @@ export default class UserConfig {
         this.load(data);
     }
 
-    static async addXP(user: string, guild: string): Promise<number> {
+    static async addXP(user: string, guild: string, multiplier = 1): Promise<number> {
         await this.createIfNotExists(user);
-        const amount = Math.floor(Math.random() * 10) + 5;
+        const amount = (Math.floor(Math.random() * 10) + 5) * multiplier;
         // in one query, so gains at the same time don't overwrite each other
         const [{ xp }] = await DB<[{ xp: number }]>`UPDATE users SET levels = jsonb_set(levels, ARRAY[${guild}::TEXT], to_jsonb(COALESCE((levels->>${guild}::TEXT)::INT, 0) + ${amount}::INT)),
             updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${user} RETURNING (levels->>${guild}::TEXT)::INT AS xp`;

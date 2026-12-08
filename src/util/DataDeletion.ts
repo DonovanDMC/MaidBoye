@@ -36,7 +36,10 @@ export async function deleteUserData(id: string): Promise<void> {
     } catch (err) {
         // still referenced by moderation records, so the row is emptied instead
         if ((err as { errno?: string }).errno !== "23503") throw err;
-        await DB`UPDATE users SET levels = '{}', preferences = ${String(DefaultPreferencesBits)}, marriage_partners = '{}', apikey = NULL, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${id}`;
+        await DB`UPDATE users SET levels = '{}', preferences = ${String(DefaultPreferencesBits)}, marriage_partners = '{}', apikey = NULL, balance = 0, daily_at = NULL, daily_streak = 0,
+            weekly_at = NULL, chores_at = NULL, rank_card = '{}', updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${id}`;
+        await DB`DELETE FROM inventory WHERE user_id = ${id}`;
+        await DB`DELETE FROM economy_log WHERE user_id = ${id}`;
     }
     const levels = await scanKeys(`leveling:${id}:*`);
     if (levels.length !== 0) await Redis.del(...levels);

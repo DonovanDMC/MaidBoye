@@ -46,3 +46,15 @@ test("the rank card matches its snapshot", async () => {
     }
     expect(different / (now.length / 4)).toBeLessThan(0.01);
 });
+
+test("cosmetics change the background and the bar", async () => {
+    const user = { id: "1", username: "someone", globalName: "Someone", publicFlags: 0, accentColor: null, avatarURL: () => null, bannerURL: () => null } as unknown as User;
+    const options = { rank: 3, total: 120, user, xp: calcLevel(12_345) };
+    const [plain, styled] = await Promise.all([createRankCard(options), createRankCard({ ...options, accent: ["#FF0000", "#00FF00"], background: ["#FFFFFF"] })]);
+    const [a, b] = await Promise.all([pixels(plain), pixels(styled)]);
+    // a corner of the background, and the start of the bar
+    const at = (data: Uint8ClampedArray, x: number, y: number): Array<number> => [...data.slice((y * 900 + x) * 4, (y * 900 + x) * 4 + 3)];
+    expect(at(a, 450, 8)).not.toEqual(at(b, 450, 8));
+    expect(at(b, 450, 8)).toEqual([255, 255, 255]);
+    expect(at(b, 255, 220)[0]).toBeGreaterThan(200);
+});

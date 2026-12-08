@@ -18,6 +18,8 @@ export interface Tag {
 
 export interface GuildConfigData {
     created_at: Date;
+    currency_emoji: string | null;
+    currency_name: string | null;
     id: string;
     left_at: Date | null;
     leveling_roles: string;
@@ -115,6 +117,8 @@ export default class GuildConfig {
     static TABLE = "guilds";
     private _data!: GuildConfigData;
     createdAt!: Date;
+    // null for the defaults
+    currency!: { emoji: string | null; name: string | null };
     id: string;
     levelingRoles!: Array<LevelingRole>;
     modlog!: {
@@ -189,6 +193,7 @@ export default class GuildConfig {
         const webhook = (enabled: boolean, id: string | null, token: string | null, channelID: string | null, managed: boolean): GuildWebhook | null =>
             !enabled || id === null || token === null || channelID === null ? null : { id, token, channelID, managed };
         this.createdAt = data.created_at;
+        this.currency = { emoji: data.currency_emoji, name: data.currency_name };
         this.updatedAt = data.updated_at;
         this.settings = settings;
         this.selfroles = data.selfroles;

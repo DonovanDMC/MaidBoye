@@ -4,6 +4,7 @@ import { ApplicationCommandOptionTypes, type InteractionContent, type MessageAct
 import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
+import { formatCoins, getCoinLeaderboard, getCurrency } from "../../../util/Economy.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { getLeaderboard } from "../../../util/Leveling.ts";
 import State from "../../../util/State.ts";
@@ -11,22 +12,32 @@ import { elapsed, now } from "../../../util/Time.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
-export type LeaderboardType = "global" | "server";
+export type LeaderboardType = "global" | "server" | "coins";
 
 export async function getPage(this: MaidBoye, interaction: CommandInteraction<ValidLocation.GUILD> | ComponentInteraction<ValidLocation.GUILD>, type: LeaderboardType, page: number): Promise<InteractionContent> {
     const start = now();
-    const { values, total } = await getLeaderboard(type === "global" ? null : interaction.guildID, page);
+    let lines: Array<string>, total: number;
+    const position = (i: number): number => ((page - 1) * Leaderboard.perPage) + i + 1;
+    if (type === "coins") {
+        const currency = await getCurrency(interaction.guildID);
+        const result = await getCoinLeaderboard(page, Leaderboard.perPage);
+        total = result.total;
+        lines = await Promise.all(result.values.map(async (entry, i) => t("commands.leaderboard.coinsLine", position(i), (await this.getUser(entry.user))?.tag ?? entry.user, formatCoins(entry.balance, currency))));
+    } else {
+        const result = await getLeaderboard(type === "global" ? null : interaction.guildID, page);
+        total = result.total;
+        lines = await Promise.all(result.values.map(async (entry, i) => {
+            const user = await this.getUser(entry.user);
+            return t("commands.leaderboard.line", position(i), user === null ? `[${entry.user}:${entry.guild}]` : user.tag, entry.xp.level, entry.xp.leftover, entry.xp.leftover + entry.xp.needed);
+        }));
+    }
     const pages = Math.ceil(total / Leaderboard.perPage);
-    if (total === 0) return { content: t("commands.leaderboard.empty") };
-    if (values.length === 0) return { content: t("common.onlyPages", pages) };
-    const lines = await Promise.all(values.map(async (entry, i) => {
-        const user = await this.getUser(entry.user);
-        return t("commands.leaderboard.line", ((page - 1) * Leaderboard.perPage) + i + 1, user === null ? `[${entry.user}:${entry.guild}]` : user.tag, entry.xp.level, entry.xp.leftover, entry.xp.leftover + entry.xp.needed);
-    }));
+    if (total === 0) return { content: t(type === "coins" ? "commands.leaderboard.coinsEmpty" : "commands.leaderboard.empty") };
+    if (lines.length === 0) return { content: t("common.onlyPages", pages) };
     const nav = (to: number): string => State.new(interaction.user.id, "leaderboard", "nav").with("page", to).with("type", type).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setTitle(t("commands.leaderboard.title", type === "global"))
+            .setTitle(type === "coins" ? t("commands.leaderboard.coinsTitle") : t("commands.leaderboard.title", type === "global"))
             .setDescription(lines.join("\n"))
             .setFooter(t("commands.leaderboard.footer", t("common.page", page, pages), elapsed(start)), Icons.bot)
             .toJSON(true),
@@ -44,6 +55,7 @@ type CommandOption = InstanceType<typeof Command.Option>;
 export default new Command(import.meta.url, "leaderboard")
     .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "global").addOption(pageOption()))
     .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "server").addOption(pageOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "coins").addOption(pageOption()))
     .setOptionsParser(interaction => ({
         type: interaction.data.options.getSubCommand<[LeaderboardType]>(true)[0],
         // a number option, so it could be 2.5 or -1

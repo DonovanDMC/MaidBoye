@@ -105,3 +105,146 @@ describe("Leveling", () => {
         expect(calcLevel(27_005)).toEqual({ level: 23, total: 27_005, leftover: 5, needed: 1995 });
     });
 });
+
+describe("Items", () => {
+    test("rolls follow the odds", async () => {
+        const { Items, rollItem } = await import("../src/util/Items.ts");
+        // the first number picks the rarity, the second the item in it
+        const roll = (rarity: number, item = 0): string => {
+            const values = [rarity, item];
+            return rollItem(undefined, () => values.shift()!);
+        };
+        expect(Items[roll(0) as keyof typeof Items].rarity).toBe("common");
+        expect(Items[roll(0.6) as keyof typeof Items].rarity).toBe("uncommon");
+        expect(Items[roll(0.9) as keyof typeof Items].rarity).toBe("rare");
+        expect(Items[roll(0.97) as keyof typeof Items].rarity).toBe("epic");
+        expect(Items[roll(0.999) as keyof typeof Items].rarity).toBe("legendary");
+    });
+
+    test("lewd items only come from the lewd pool, and every rarity has some", async () => {
+        const { isNSFWItem, Rarities, rollItem } = await import("../src/util/Items.ts");
+        const starts = [0, 0.6, 0.9, 0.97, 0.999];
+        for (const [i, start] of starts.entries()) {
+            for (const nsfw of [false, true]) {
+                for (const pick of [0, 0.5, 0.99]) {
+                    const values = [start, pick];
+                    const item = rollItem(undefined, () => values.shift()!, nsfw);
+                    expect(isNSFWItem(item), `${Rarities[i]} ${nsfw}`).toBe(nsfw);
+                }
+            }
+        }
+    });
+
+    test("every item has text and an emoji", async () => {
+        const { Crates, Items } = await import("../src/util/Items.ts");
+        const { default: en } = await import("../src/i18n/en/index.ts");
+        const { emojis } = await import("../src/util/Emojis.ts");
+        for (const [id, item] of Object.entries({ ...Items, ...Crates })) {
+            expect(en.items[id as keyof typeof en.items], id).toBeDefined();
+            expect(emojis.items[item.emoji as keyof typeof emojis.items], id).toBe(item.emoji);
+            expect(await Bun.file(new URL(`../src/assets/emojis/${item.emoji}.png`, import.meta.url)).exists(), id).toBe(true);
+        }
+    });
+});
+
+test("every cosmetic has a name and an emoji", async () => {
+    const { Accents, Backgrounds } = await import("../src/util/Cosmetics.ts");
+    const { default: en } = await import("../src/i18n/en/index.ts");
+    for (const [id, cosmetic] of Object.entries({ ...Accents, ...Backgrounds })) {
+        expect(en.cosmetics[id as keyof typeof en.cosmetics], id).toBeDefined();
+        expect(await Bun.file(new URL(`../src/assets/emojis/${cosmetic.emoji}.png`, import.meta.url)).exists(), id).toBe(true);
+    }
+});
+
+test("every item has a use and something to say", async () => {
+    const { Items } = await import("../src/util/Items.ts");
+    const { Uses } = await import("../src/util/ItemUses.ts");
+    const { default: en } = await import("../src/i18n/en/index.ts");
+    for (const id of Object.keys(Items)) {
+        expect(Uses[id as keyof typeof Uses], id).toBeDefined();
+        const text = en.uses[id as keyof typeof en.uses];
+        expect(text("<@1>", "<@2>"), id).toContain("<@1>");
+        if (Uses[id as keyof typeof Uses].target) expect(text("<@1>", "<@2>"), id).toContain("<@2>");
+    }
+});
+
+test("every shop section fits in one embed", async () => {
+    const { shopPage } = await import("../src/interactions/applicationCommands/economy/shop.ts");
+    const { Accents, Backgrounds } = await import("../src/util/Cosmetics.ts");
+    // the longest a server's currency can make it
+    const currency = { emoji: `<a:${"x".repeat(32)}:${"1".repeat(20)}>`, name: "x".repeat(32) };
+    for (const section of ["items", "lewd", "cosmetics"] as const) {
+        const { title, description } = shopPage(section, currency, 1_000_000_000, new Set(Object.keys({ ...Accents, ...Backgrounds }) as never));
+        // emojis are still names here, once uploaded they're mentions about 40 characters long
+        const worst = description.length + description.split("\n").length * 40;
+        expect(worst, section).toBeLessThan(4096);
+        expect(title.length + worst, section).toBeLessThan(6000);
+    }
+});
+
+test("bugsink links", async () => {
+    const { bugsinkLink } = await import("../src/util/ErrorReporting.ts");
+    const id = "ec904c13f20e4d319465f6fc3ffa37a2";
+    expect(bugsinkLink(id, "https://key@bugsink.example.com/3")).toBe("https://bugsink.example.com/issues/event/ec904c13-f20e-4d31-9465-f6fc3ffa37a2/");
+    // hosted under a path, or on a port
+    expect(bugsinkLink(id, "https://key@example.com:8000/bugsink/3")).toBe("https://example.com:8000/bugsink/issues/event/ec904c13-f20e-4d31-9465-f6fc3ffa37a2/");
+    expect(bugsinkLink(id, null)).toBeNull();
+    expect(bugsinkLink("dev.abc", "https://key@bugsink.example.com/3")).toBeNull();
+});
+
+describe("Games", () => {
+    test("coinflip", async () => {
+        const { coinflip } = await import("../src/util/Games.ts");
+        expect(coinflip(100, "heads", () => 0.01)).toEqual({ payout: 0, result: "edge" });
+        expect(coinflip(100, "heads", () => 0.1)).toEqual({ payout: 200, result: "heads" });
+        expect(coinflip(100, "heads", () => 0.9)).toEqual({ payout: 0, result: "tails" });
+    });
+
+    test("slots pay out", async () => {
+        const { slotsPayout } = await import("../src/util/Games.ts");
+        expect(slotsPayout(["crown", "crown", "crown"], 10)).toBe(3000);
+        expect(slotsPayout(["cookie", "tea", "cookie"], 10)).toBe(10);
+        expect(slotsPayout(["cookie", "tea", "bell"], 10)).toBe(0);
+    });
+
+    test("every game keeps a little on average", async () => {
+        const { EDGE_CHANCE, rouletteMultiplier, SlotSymbols, slotsPayout } = await import("../src/util/Games.ts");
+        // worked out exactly, so it can't pass by luck
+        let slots = 0;
+        const total = SlotSymbols.reduce((sum, { weight }) => sum + weight, 0);
+        for (const a of SlotSymbols) for (const b of SlotSymbols) for (const c of SlotSymbols) slots += (a.weight * b.weight * c.weight / total ** 3) * slotsPayout([a.item, b.item, c.item], 1);
+        expect(slots).toBeLessThan(0.95);
+        expect(slots).toBeGreaterThan(0.85);
+        expect((1 - EDGE_CHANCE) / 2 * 2).toBeLessThan(1);
+        for (let bullets = 1; bullets <= 5; bullets++) expect((6 - bullets) / 6 * rouletteMultiplier(bullets)).toBeLessThan(1);
+    });
+});
+
+describe("Earning", () => {
+    test("places to search", async () => {
+        const { Places, pickPlaces } = await import("../src/util/Earning.ts");
+        for (let i = 0; i < 200; i++) {
+            const sfw = pickPlaces(false), nsfw = pickPlaces(true);
+            expect(sfw.some(id => Places[id].nsfw)).toBe(false);
+            expect(nsfw.some(id => Places[id].nsfw)).toBe(true);
+            expect(new Set(sfw).size).toBe(3);
+            expect(new Set(nsfw).size).toBe(3);
+        }
+    });
+
+    test("rolls", async () => {
+        const { Places, rollBeg, rollSearch } = await import("../src/util/Earning.ts");
+        const { isNSFWItem } = await import("../src/util/Items.ts");
+        const found = rollSearch("toy-drawer", () => 0.05);
+        expect(found.type === "item" && isNSFWItem(found.item)).toBe(true);
+        expect(rollSearch("couch", () => 0.5)).toEqual({ coins: Places.couch.coins[0] + Math.floor(0.5 * 31), type: "coins" });
+        expect(rollSearch("couch", () => 0.99)).toEqual({ type: "nothing" });
+        expect(rollBeg(false, () => 0.9)).toBe(0);
+    });
+
+    test("every place has text", async () => {
+        const { Places } = await import("../src/util/Earning.ts");
+        const { default: en } = await import("../src/i18n/en/index.ts");
+        for (const id of Object.keys(Places)) expect(en.commands.search.places[id as keyof typeof en.commands.search.places], id).toBeDefined();
+    });
+});

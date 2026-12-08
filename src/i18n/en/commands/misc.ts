@@ -21,6 +21,7 @@ export default {
             "- Your levels and xp in every server",
             "- Your preferences (they'll go back to the defaults)",
             "- Your marriages",
+            "- Your coins, items and cosmetics",
             "- Your api key",
             "- Any of your messages saved for snipes",
             "- Your votes for me",
@@ -39,10 +40,14 @@ export default {
         body: (discord: string): string => `H-hi! All of my commands are listed in Discord's command menu, just type \`/\` to see them. If you need any more help than that, you can ask in my [support server](${discord})!`,
     },
     "leaderboard": {
+        coinsTitle: "Richest Users",
+        coinsEmpty: "N-nobody has any coins yet..",
+        coinsLine: (position: number, name: string, coins: string): string => `${position}.) **${name}** - ${coins}`,
         description: "See who's the highest level",
         options: {
             global: "Everyone, across every server",
             server: "Just this server",
+            coins: "Who has the most coins",
             page: "Which page to show",
         },
         empty: "N-nobody's on the leaderboard yet..",
@@ -113,7 +118,8 @@ export default {
         body: (code: string, url: string): string => `Code: \`${code}\`\nShort Link: [${url}](${url})`,
     },
     "vote": {
-        thanks: (list: string, total: number, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nYou can vote there again ${again}.\n-# You can turn these off with \`/preferences\`.`,
+        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/preferences\`.`,
+        milestone: (badge: string, votes: number): string => `Y-yay! You've voted **${votes}** times, so you've earned the ${badge} badge!`,
         description: "Vote for me, and see who votes the most",
         options: {
             links: "Where to vote for me, and when you can again",

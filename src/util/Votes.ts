@@ -3,8 +3,10 @@ import UserConfig from "../db/Models/UserConfig.ts";
 import Vote, { type VoteList } from "../db/Models/Vote.ts";
 import { t } from "../i18n/index.ts";
 
-import { Colors, Icons } from "./Constants.ts";
+import { Colors, Economy, Icons } from "./Constants.ts";
+import { formatCoins, getCurrency, milestoneBadge, rewardVote } from "./Economy.ts";
 import { makeEmbed } from "./Embeds.ts";
+import { itemName } from "./Items.ts";
 import { getLogger } from "./Logger.ts";
 import { discordTime } from "./Moderation.ts";
 
@@ -48,7 +50,7 @@ async function postToVotesChannel(client: MaidBoye, vote: IncomingVote, total: n
     }).catch((err: unknown) => { log.warn("Failed to post to the votes channel:", err); });
 }
 
-async function thank(client: MaidBoye, vote: Vote, total: number): Promise<void> {
+async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coins: number; crates: number }): Promise<void> {
     // a voter without a row has the default preferences, so they get it
     const uConfig = await UserConfig.get(vote.userID, false);
     if (uConfig?.preferences.disableVoteDMs) return;
@@ -57,7 +59,10 @@ async function thank(client: MaidBoye, vote: Vote, total: number): Promise<void>
     try {
         const dm = await user.createDM();
         await dm.createMessage({
-            content: t("commands.vote.thanks", VoteLists[vote.list].name, total, discordTime(vote.expiresAt, "R")),
+            content: [
+                t("commands.vote.thanks", VoteLists[vote.list].name, total, formatCoins(reward.coins, await getCurrency()), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
+                ...(Economy.milestones.includes(total) ? [t("commands.vote.milestone", milestoneBadge(total), total)] : []),
+            ].join("\n\n"),
         });
     } catch {
         // closed dms, or no mutual servers
@@ -81,9 +86,9 @@ export async function recordVote(client: MaidBoye, incoming: IncomingVote): Prom
         log.debug(`Ignoring a repeat of ${incoming.user}'s vote on ${VoteLists[incoming.list].name}`);
         return null;
     }
-    const total = await Vote.getCount(vote.userID);
+    const [total, reward] = await Promise.all([Vote.getCount(vote.userID), rewardVote(vote)]);
     log.info(`${vote.userID} voted on ${VoteLists[vote.list].name} (${total} total)`);
     // not waited on, the lists give up after a few seconds and send it again
-    void Promise.all([postToVotesChannel(client, incoming, total), thank(client, vote, total)]);
+    void Promise.all([postToVotesChannel(client, incoming, total), thank(client, vote, total, reward)]);
     return vote;
 }

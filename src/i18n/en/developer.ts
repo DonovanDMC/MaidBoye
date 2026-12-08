@@ -1,5 +1,18 @@
 // the eval buttons, only the developers see these
 export default {
+    // the @mention commands, plain since they're only for us
+    commands: {
+        help: (list: string): string => `Developer commands, used as @mention <command>:\n${list}`,
+        usage: (usage: string): string => `Usage: \`${usage}\``,
+        badUser: "That isn't a user id or mention.",
+        badAmount: "That isn't a whole number.",
+        badItem: (items: string): string => `That isn't an item. Items: ${items}`,
+        coins: (user: string, amount: number, balance: number): string => `${amount >= 0 ? "Gave" : "Took"} ${Math.abs(amount).toLocaleString()} coins ${amount >= 0 ? "to" : "from"} ${user}, they have ${balance.toLocaleString()} now.`,
+        notEnoughCoins: (user: string, balance: number): string => `${user} only has ${balance.toLocaleString()} coins.`,
+        item: (user: string, item: string, amount: number, total: number): string => `${amount >= 0 ? "Gave" : "Took"} ${Math.abs(amount)}x ${item} ${amount >= 0 ? "to" : "from"} ${user}, they have ${total} now.`,
+        notEnoughItems: (user: string, item: string): string => `${user} doesn't have that many ${item}.`,
+        cooldowns: (user: string, count: number): string => `Cleared ${count} ${count === 1 ? "cooldown" : "cooldowns"} for ${user}.`,
+    },
     eval: {
         attached: "see attached file",
         time: (time: string): string => `Time Taken: ${time}`,

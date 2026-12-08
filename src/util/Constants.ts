@@ -124,6 +124,21 @@ export const Leveling = {
     flatRateStart: 20,
 };
 
+export const Economy = {
+    // per point of a vote's weight
+    vote: 250,
+    daily: 100,
+    // per day of the streak, up to the max
+    dailyStreak: 10,
+    dailyStreakMax: 10,
+    weekly: 750,
+    chores: { min: 15, max: 40 },
+    // xp gains are multiplied by this while a vote is active
+    voterXP: 2,
+    // permanent badges for this many votes
+    milestones: [10, 50, 100],
+};
+
 export const Leaderboard = {
     perPage: 10,
     // seconds. building the global one takes 700ms with 100,000 keys, up to 2500ms with 400,000

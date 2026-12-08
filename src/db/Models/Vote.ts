@@ -73,4 +73,10 @@ export default class Vote {
         ]);
         return { total, values };
     }
+
+    /** If they have a vote that hasn't run out yet */
+    static async isActive(user: string): Promise<boolean> {
+        const [{ active }] = await DB<[{ active: boolean }]>`SELECT EXISTS (SELECT 1 FROM votes WHERE user_id = ${user} AND expires_at > CURRENT_TIMESTAMP(3)) AS active`;
+        return active;
+    }
 }

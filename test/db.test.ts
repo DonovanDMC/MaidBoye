@@ -17,6 +17,15 @@ const { decrypt } = await import("../src/util/Encryption.ts");
 const { default: Vote } = await import("../src/db/Models/Vote.ts");
 const { createRouter } = await import("../src/api/index.ts");
 const { createHmac } = await import("node:crypto");
+const { addCoins, claim, formatCoins, getBalance, getCoinLeaderboard, getCurrency, transfer, voterBadges } = await import("../src/util/Economy.ts");
+const { Economy } = await import("../src/util/Constants.ts");
+const { deleteUserData } = await import("../src/util/DataDeletion.ts");
+const { addItem, getInventory, openCrate, removeItem } = await import("../src/util/Items.ts");
+const { useItem } = await import("../src/util/ItemUses.ts");
+const { settle } = await import("../src/util/Games.ts");
+const { MessageCommands } = await import("../src/util/MessageCommands.ts");
+const { default: Config } = await import("../src/config/Config.ts");
+const { buyCosmetic, getOwnedCosmetics, getRankCardStyle, resetRankCardStyle, setRankCardStyle } = await import("../src/util/Cosmetics.ts");
 
 const GUILD = "100000000000000001", OTHER_GUILD = "100000000000000002";
 const USER = "200000000000000001", OTHER_USER = "200000000000000002";
@@ -187,6 +196,147 @@ describe.skipIf(!enabled)("database", () => {
         test("deleting their data takes their votes", async () => {
             expect(await Vote.deleteForUser(user(1))).toBe(3);
             expect(await Vote.getCount(user(1))).toBe(0);
+        });
+    });
+
+    describe("economy", () => {
+        test("the top.gg vote paid out", async () => {
+            expect(await getBalance(user(3))).toBe(Economy.vote);
+        });
+
+        test("coins can't go below zero, and everything is logged", async () => {
+            expect(await addCoins(user(10), 100, "test")).toBe(100);
+            expect(await addCoins(user(10), -150, "test")).toBeNull();
+            expect(await addCoins(user(10), -40, "test")).toBe(60);
+            const log = await DB<Array<{ amount: number; balance: number }>>`SELECT amount, balance FROM economy_log WHERE user_id = ${user(10)} ORDER BY balance DESC`;
+            expect([...log]).toEqual([{ amount: 100, balance: 100 }, { amount: -40, balance: 60 }]);
+        });
+
+        test("giving coins", async () => {
+            expect(await transfer(user(10), user(11), 100)).toBeNull();
+            expect(await transfer(user(10), user(11), 50)).toBe(10);
+            expect(await getBalance(user(11))).toBe(50);
+            // two at once can't spend the same coins twice
+            const results = await Promise.all([transfer(user(11), user(12), 40), transfer(user(11), user(12), 40)]);
+            expect(results.filter(left => left !== null)).toEqual([10]);
+            expect(await getBalance(user(12))).toBe(40);
+        });
+
+        test("daily streaks and cooldowns", async () => {
+            const first = await claim(user(13), "daily");
+            expect(first).toMatchObject({ ok: true, amount: Economy.daily, streak: 1 });
+            expect((await claim(user(13), "daily")).ok).toBe(false);
+            // claimed yesterday, so the streak goes on
+            await DB`UPDATE users SET daily_at = NOW() - INTERVAL '25 hours' WHERE id = ${user(13)}`;
+            expect(await claim(user(13), "daily")).toMatchObject({ ok: true, amount: Economy.daily + Economy.dailyStreak, streak: 2 });
+            // missed more than a day, so it starts over
+            await DB`UPDATE users SET daily_at = NOW() - INTERVAL '3 days' WHERE id = ${user(13)}`;
+            expect(await claim(user(13), "daily")).toMatchObject({ ok: true, streak: 1 });
+            expect(await claim(user(13), "chores", () => 20)).toMatchObject({ ok: true, amount: 20 });
+        });
+
+        test("the coin leaderboard and badges", async () => {
+            const { values } = await getCoinLeaderboard(1, 2);
+            expect(values).toEqual([{ user: user(13), balance: Economy.daily * 3 + Economy.dailyStreak + 20 }, { user: user(3), balance: Economy.vote }]);
+            expect(await voterBadges(user(3))).toHaveLength(1);
+            expect(await voterBadges(user(13))).toEqual([]);
+        });
+
+        test("a server's currency", async () => {
+            const gConfig = await GuildConfig.get(GUILD);
+            await gConfig.edit({ currency_name: "paws", currency_emoji: "🐾" });
+            expect(formatCoins(5, await getCurrency(GUILD))).toBe("🐾 **5** paws");
+            expect((await getCurrency(null)).name).toBe("pawprints");
+        });
+
+        test("the vote crate from the top.gg vote, and opening it", async () => {
+            expect(await getInventory(user(3))).toEqual([{ item: "vote-crate", amount: 1 }]);
+            expect(await openCrate(user(3), "vote-crate", 2)).toBeNull();
+            const found = await openCrate(user(3), "vote-crate");
+            expect(found).toHaveLength(3);
+            const inventory = await getInventory(user(3));
+            expect(inventory.some(entry => entry.item === "vote-crate")).toBe(false);
+            expect(inventory.reduce((sum, entry) => sum + entry.amount, 0)).toBe(3);
+        });
+
+        test("items can't go below zero", async () => {
+            expect(await addItem(user(13), "cookie", 2)).toBe(2);
+            expect(await removeItem(user(13), "cookie", 3)).toBe(false);
+            expect(await removeItem(user(13), "cookie", 2)).toBe(true);
+            expect(await getInventory(user(13))).toEqual([]);
+        });
+
+        test("cosmetics are bought once, and only what they own can be worn", async () => {
+            expect(await buyCosmetic(user(20), "accent-pink")).toBeNull();
+            expect(await getOwnedCosmetics(user(20))).toEqual([]);
+            await addCoins(user(20), 2000, "test");
+            expect(await buyCosmetic(user(20), "accent-pink")).toBe(500);
+            expect(await buyCosmetic(user(20), "accent-pink")).toBe("owned");
+            expect(await getBalance(user(20))).toBe(500);
+            expect(await getOwnedCosmetics(user(20))).toEqual(["accent-pink"]);
+            // cosmetics aren't items
+            expect(await getInventory(user(20))).toEqual([]);
+            expect(await getRankCardStyle(user(20))).toEqual({ accent: null, background: null });
+            await setRankCardStyle(user(20), "accent", "accent-pink");
+            await setRankCardStyle(user(20), "background", "background-ocean");
+            expect(await getRankCardStyle(user(20))).toEqual({ accent: "accent-pink", background: "background-ocean" });
+            await setRankCardStyle(user(20), "background", null);
+            expect(await getRankCardStyle(user(20))).toEqual({ accent: "accent-pink", background: null });
+            await resetRankCardStyle(user(20));
+            expect(await getRankCardStyle(user(20))).toEqual({ accent: null, background: null });
+        });
+
+        test("using items keeps, uses up, or gives them away", async () => {
+            await addItem(user(21), "spray-bottle");
+            await addItem(user(21), "cookie");
+            await addItem(user(21), "jockstrap");
+            expect(await useItem(user(21), "spray-bottle", user(22))).toBe(true);
+            expect(await useItem(user(21), "cookie", user(22))).toBe(true);
+            expect(await useItem(user(21), "jockstrap", user(22))).toBe(true);
+            expect(await getInventory(user(21))).toEqual([{ item: "spray-bottle", amount: 1 }]);
+            expect(await getInventory(user(22))).toEqual([{ item: "jockstrap", amount: 1 }]);
+            expect(await useItem(user(21), "cookie", user(22))).toBe(false);
+        });
+
+        test("bets are taken and paid out together", async () => {
+            expect(await settle(user(23), "slots", 50, 100)).toBeNull();
+            await addCoins(user(23), 100, "test");
+            expect(await settle(user(23), "slots", 50, 0)).toBe(50);
+            expect(await settle(user(23), "coinflip", 50, 100)).toBe(100);
+            const log = await DB<Array<{ amount: number; reason: string }>>`SELECT amount, reason FROM economy_log WHERE user_id = ${user(23)} ORDER BY reason`;
+            expect([...log]).toEqual([{ amount: -50, reason: "game:coinflip" }, { amount: 100, reason: "game:coinflip:win" }, { amount: -50, reason: "game:slots" }, { amount: 100, reason: "test" }]);
+        });
+
+        test("developer message commands", async () => {
+            const sent: Array<string> = [];
+            const client = { user: { id: "100000000000000099" }, rest: { channels: { createMessage: async (_channel: string, { content }: { content: string }) => sent.push(content) } } } as never;
+            if (MessageCommands.commands.size === 0) await MessageCommands.load();
+            const run = async (content: string, author = Config.developers[0]!): Promise<boolean> => MessageCommands.run(client, { author: { id: author }, channelID: "1", id: "2", content: `<@100000000000000099> ${content}` } as never);
+            expect(await run("coins <@300000000000000024> 500")).toBe(true);
+            expect(await getBalance(user(24))).toBe(500);
+            expect(await run("coins 300000000000000024 -600")).toBe(true);
+            expect(sent.at(-1)).toContain("only has 500");
+            expect(await run("item 300000000000000024 cookie 3")).toBe(true);
+            expect(await run("item 300000000000000024 cookie -2")).toBe(true);
+            expect(await getInventory(user(24))).toEqual([{ item: "cookie", amount: 1 }]);
+            await Redis.set(`cooldown:1:search:${user(24)}`, "");
+            expect(await run("cooldowns 300000000000000024")).toBe(true);
+            expect(await Redis.exists(`cooldown:1:search:${user(24)}`)).toBe(false);
+            // only for developers, and unknown ones fall through to the rest of the message handling
+            expect(await run("coins 300000000000000024 500", user(24))).toBe(false);
+            expect(await run("make me")).toBe(false);
+            expect(MessageCommands.get("EVAL")?.name).toBe("eval");
+            expect(await run("devhelp")).toBe(true);
+            expect(sent.at(-1)).toContain("`eval [-d] [-s] [-r] <code>`");
+            expect(await getBalance(user(24))).toBe(500);
+        });
+
+        test("deleting their data takes their coins", async () => {
+            await deleteUserData(user(13));
+            expect(await getBalance(user(13))).toBe(0);
+            const [{ count }] = await DB<[{ count: number }]>`SELECT COUNT(*)::INT AS count FROM economy_log WHERE user_id = ${user(13)}`;
+            expect(count).toBe(0);
+            expect(await getInventory(user(13))).toEqual([]);
         });
     });
 });

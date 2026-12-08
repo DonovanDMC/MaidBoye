@@ -1,0 +1,17 @@
+export default {
+    "accent-pink": "Pink Accent",
+    "accent-red": "Red Accent",
+    "accent-orange": "Orange Accent",
+    "accent-gold": "Gold Accent",
+    "accent-green": "Green Accent",
+    "accent-teal": "Teal Accent",
+    "accent-blue": "Blue Accent",
+    "accent-rainbow": "Rainbow Accent",
+    "background-sunset": "Sunset Background",
+    "background-ocean": "Ocean Background",
+    "background-forest": "Forest Background",
+    "background-candy": "Candy Background",
+    "background-midnight": "Midnight Background",
+    "background-maid": "Maid Background",
+    "background-aurora": "Aurora Background",
+};

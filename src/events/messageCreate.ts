@@ -4,9 +4,9 @@ import Config from "../config/Config.ts";
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import { t } from "../i18n/index.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
-import { runEval } from "../util/Eval.ts";
 import { runLeveling } from "../util/Leveling.ts";
 import { getLogger } from "../util/Logger.ts";
+import { MessageCommands } from "../util/MessageCommands.ts";
 import { readBody } from "../util/req/Proxy.ts";
 import { findSauce, sauceByMD5, sauceLinks, type SauceResult } from "../util/Sauce.ts";
 import { validateURL } from "../util/Strings.ts";
@@ -57,7 +57,7 @@ async function autoSource(client: MaidBoye, msg: Message<AnyTextableGuildChannel
 
 export default defineEvent("messageCreate", async function messageCreateEvent(msg) {
     if (msg.author.bot) return;
-    if (await runEval(this, msg)) return;
+    if (await MessageCommands.run(this, msg)) return;
     if (msg.inCachedGuildChannel()) await runLeveling(msg);
 
     const mention = new RegExp(`^<@!?${this.user.id}> (.+)`, "s").exec(msg.content)?.[1]?.toLowerCase();

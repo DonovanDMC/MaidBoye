@@ -4,6 +4,7 @@ import Config from "./config/Config.ts";
 import CommandHandler from "./util/cmd/CommandHandler.ts";
 import { Handlers } from "./util/interactions/Handlers.ts";
 import { debug } from "./util/Logger.ts";
+import { MessageCommands } from "./util/MessageCommands.ts";
 
 import type { ClientEvent } from "./util/ClientEvent.ts";
 
@@ -80,6 +81,7 @@ export default class MaidBoye extends Client {
         await this.loadEvents();
         await CommandHandler.load();
         await Handlers.load();
+        await MessageCommands.load();
         await this.connect();
     }
 

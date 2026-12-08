@@ -1,0 +1,22 @@
+import { t } from "../../../i18n/index.ts";
+import Command from "../../../util/cmd/Command.ts";
+import { payOut, rollPerform } from "../../../util/Earning.ts";
+import { formatCoins, getCurrency } from "../../../util/Economy.ts";
+import { itemName } from "../../../util/Items.ts";
+
+export default new Command(import.meta.url, "perform")
+    .setRestrictions("nsfw")
+    .setCooldown(600_000)
+    .setExecutor(async function (interaction) {
+        const currency = await getCurrency(interaction.guildID);
+        const acts = t("commands.perform.acts");
+        const { coins, item } = rollPerform();
+        const balance = await payOut(interaction.user.id, coins, item, "perform");
+        await interaction.reply({
+            content: [
+                t("commands.perform.done", acts[Math.floor(Math.random() * acts.length)]!, formatCoins(coins, currency)),
+                ...(item === null ? [] : [t("commands.perform.item", itemName(item))]),
+                t("commands.game.balance", formatCoins(balance, currency)),
+            ].join("\n"),
+        });
+    });

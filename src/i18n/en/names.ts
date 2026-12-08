@@ -1,5 +1,7 @@
 // discord's names for things. anything missing falls back to a readable version of its constant
 export default {
+    voter: "Voter",
+    voterMilestone: (votes: number): string => `${votes} Votes`,
     permissions: {
         CREATE_INSTANT_INVITE: "Create Instant Invite",
         KICK_MEMBERS: "Kick Members",

@@ -3,6 +3,7 @@ import { ApplicationCommandOptionTypes } from "oceanic.js";
 import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, UserCommand, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
+import { voterBadges } from "../../../util/Economy.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { memberFlags, userBadges } from "../../../util/Names.ts";
@@ -18,7 +19,7 @@ async function userInfo(this: MaidBoye, interaction: CommandInteraction<ValidLoc
     // banners only come with a full fetch
     const user = target.banner === undefined ? await this.getUser(target.id, true) ?? target : target;
     const member = interaction.guild.members.get(user.id);
-    const badges = userBadges(user);
+    const badges = [...userBadges(user), ...(await voterBadges(user.id)).map(([emoji, name]) => `${emoji} ${name}`)];
     const lines = [
         `**${t("commands.uinfo.headings.user")}**:`,
         `${dot} ${t("commands.uinfo.labels.tag")}: **${user.tag}**`,
