@@ -3,6 +3,7 @@ import UserConfig from "../db/Models/UserConfig.ts";
 import Vote, { type VoteList } from "../db/Models/Vote.ts";
 import { t } from "../i18n/index.ts";
 
+import { type AchievementID, checkAchievements, unlockedText } from "./Achievements.ts";
 import { Colors, Economy, Icons } from "./Constants.ts";
 import { formatCoins, getCurrency, milestoneBadge, rewardVote } from "./Economy.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -50,7 +51,7 @@ async function postToVotesChannel(client: MaidBoye, vote: IncomingVote, total: n
     }).catch((err: unknown) => { log.warn("Failed to post to the votes channel:", err); });
 }
 
-async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coins: number; crates: number }): Promise<void> {
+async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coins: number; crates: number }, unlocked: Array<AchievementID>): Promise<void> {
     // a voter without a row has the default preferences, so they get it
     const uConfig = await UserConfig.get(vote.userID, false);
     if (uConfig?.preferences.disableVoteDMs) return;
@@ -58,10 +59,14 @@ async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coin
     if (user === null || user.bot) return;
     try {
         const dm = await user.createDM();
+        const currency = await getCurrency();
+        // dms count as nsfw, so nothing is left out
+        const achievements = unlockedText(unlocked, currency, true);
         await dm.createMessage({
             content: [
-                t("commands.vote.thanks", VoteLists[vote.list].name, total, formatCoins(reward.coins, await getCurrency()), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
+                t("commands.vote.thanks", VoteLists[vote.list].name, total, formatCoins(reward.coins, currency), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
                 ...(Economy.milestones.includes(total) ? [t("commands.vote.milestone", milestoneBadge(total), total)] : []),
+                ...(achievements === null ? [] : [achievements]),
             ].join("\n\n"),
         });
     } catch {
@@ -87,8 +92,13 @@ export async function recordVote(client: MaidBoye, incoming: IncomingVote): Prom
         return null;
     }
     const [total, reward] = await Promise.all([Vote.getCount(vote.userID), rewardVote(vote)]);
+    // the vote one, and any coin ones the reward reaches. they're told in the thank you dm
+    const unlocked = await checkAchievements(vote.userID).catch((err: unknown) => {
+        log.error(`Checking ${vote.userID}'s achievements failed:`, err);
+        return [];
+    });
     log.info(`${vote.userID} voted on ${VoteLists[vote.list].name} (${total} total)`);
     // not waited on, the lists give up after a few seconds and send it again
-    void Promise.all([postToVotesChannel(client, incoming, total), thank(client, vote, total, reward)]);
+    void Promise.all([postToVotesChannel(client, incoming, total), thank(client, vote, total, reward, unlocked)]);
     return vote;
 }

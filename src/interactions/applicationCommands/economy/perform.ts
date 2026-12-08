@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/index.ts";
+import { bumpStat } from "../../../util/Achievements.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { payOut, rollPerform } from "../../../util/Earning.ts";
 import { formatCoins, getCurrency } from "../../../util/Economy.ts";
@@ -12,6 +13,7 @@ export default new Command(import.meta.url, "perform")
         const acts = t("commands.perform.acts");
         const { coins, item } = rollPerform();
         const balance = await payOut(interaction.user.id, coins, item, "perform");
+        await bumpStat(interaction.user.id, "perform");
         await interaction.reply({
             content: [
                 t("commands.perform.done", acts[Math.floor(Math.random() * acts.length)]!, formatCoins(coins, currency)),

@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionTypes } from "oceanic.js";
 
 import { t } from "../../../i18n/index.ts";
+import { bumpStat } from "../../../util/Achievements.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { formatCoins, getBalance, getCurrency } from "../../../util/Economy.ts";
 import { Bets, coinflip, type CoinSide, type Game, russianroulette, settle, slots } from "../../../util/Games.ts";
@@ -28,11 +29,12 @@ export default new Command(import.meta.url, "game")
         const currency = await getCurrency(interaction.guildID);
         const coins = (amount: number): string => formatCoins(amount, currency);
         // decided first, but nothing is said about it unless they can cover the bet
-        let payout: number, text: string;
+        let payout: number, text: string, special: "edge" | "jackpot" | "nine-lives" | null = null;
         switch (game) {
             case "coinflip": {
                 const round = coinflip(bet, side);
                 payout = round.payout;
+                if (round.result === "edge") special = "edge";
                 text = round.result === "edge" ? t("commands.game.coinflip.edge", coins(bet))
                     : t(`commands.game.coinflip.${payout === 0 ? "lost" : "won"}`, t(`commands.game.sides.${round.result}`), coins(payout === 0 ? bet : payout - bet));
                 break;
@@ -40,6 +42,7 @@ export default new Command(import.meta.url, "game")
             case "slots": {
                 const round = slots(bet);
                 payout = round.payout;
+                if (round.result.every(symbol => symbol === "crown")) special = "jackpot";
                 const reels = `## ${round.result.map(itemEmoji).join(" ")}`;
                 text = payout > bet ? t("commands.game.slots.jackpot", reels, coins(payout - bet)) : (payout === bet ? t("commands.game.slots.pair", reels) : t("commands.game.slots.lost", reels, coins(bet)));
                 break;
@@ -47,6 +50,7 @@ export default new Command(import.meta.url, "game")
             case "russianroulette": {
                 const round = russianroulette(bet, bullets);
                 payout = round.payout;
+                if (round.result === "lived" && bullets === 5) special = "nine-lives";
                 text = round.result === "lived" ? t("commands.game.russianroulette.lived", bullets, coins(payout - bet)) : t("commands.game.russianroulette.died", coins(bet));
                 break;
             }
@@ -56,5 +60,7 @@ export default new Command(import.meta.url, "game")
             await interaction.reply({ content: t("commands.game.notEnough", coins(bet), coins(await getBalance(interaction.user.id))) });
             return;
         }
+        if (payout > bet) await bumpStat(interaction.user.id, "wins");
+        if (special !== null) await bumpStat(interaction.user.id, special);
         await interaction.reply({ content: `${text}\n${t("commands.game.balance", coins(balance))}` });
     });

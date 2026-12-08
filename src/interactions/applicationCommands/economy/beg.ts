@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/index.ts";
+import { bumpStat } from "../../../util/Achievements.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { payOut, rollBeg } from "../../../util/Earning.ts";
 import { formatCoins, getCurrency } from "../../../util/Economy.ts";
@@ -14,6 +15,7 @@ export default new Command(import.meta.url, "beg")
         const lewd = isNSFW(interaction.channel) && Math.random() < 0.4;
         const person = pick(t(lewd ? "commands.beg.lewdPeople" : "commands.beg.people"));
         const coins = rollBeg(lewd);
+        await bumpStat(interaction.user.id, "beg");
         if (coins === 0) {
             await interaction.reply({ content: t("commands.beg.refused", person) });
             return;

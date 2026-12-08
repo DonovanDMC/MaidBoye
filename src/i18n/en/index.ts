@@ -1,3 +1,4 @@
+import achievements from "./achievements.ts";
 import categories from "./categories.ts";
 import actions from "./commands/actions.ts";
 import economy from "./commands/economy.ts";
@@ -20,6 +21,7 @@ import uses from "./uses.ts";
 import webhooks from "./webhooks.ts";
 
 export default {
+    achievements,
     categories,
     common,
     developer,

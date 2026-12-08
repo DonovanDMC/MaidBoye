@@ -11,6 +11,14 @@ export default {
         footer: (total: number): string => `${total.toLocaleString()} ${total === 1 ? "item" : "items"} in total`,
         hidden: (count: number): string => `-# U-um, ${count.toLocaleString()} more ${count === 1 ? "is" : "are"} only shown in nsfw channels..`,
     },
+    achievements: {
+        description: "See someone's achievements",
+        options: { user: "Whose achievements to show (default: yours)" },
+        title: (tag: string): string => `${tag}'s Achievements`,
+        line: (emoji: string, name: string, description: string, reward: string, progress: string | null): string => `${emoji} **${name}** - ${reward}\n-# ${description}${progress === null ? "" : ` (${progress})`}`,
+        footer: (unlocked: number, total: number): string => `${unlocked.toLocaleString()} of ${total.toLocaleString()} unlocked`,
+        hidden: "-# U-um, there's a few more that are only shown in nsfw channels..",
+    },
     shop: {
         description: "Buy things with your coins",
         options: {

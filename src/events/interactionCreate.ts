@@ -14,6 +14,7 @@ import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Redis from "../db/Redis.ts";
 import { t, tPlain } from "../i18n/index.ts";
+import { announceAchievements } from "../util/Achievements.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import Command, { inGuild, type AckResult, type AnyCommand, type AutocompleteInteraction, type CommandInteraction, type ComponentInteraction, type ModalSubmitInteraction, ValidLocation } from "../util/cmd/Command.ts";
 import CommandHandler from "../util/cmd/CommandHandler.ts";
@@ -152,7 +153,7 @@ async function runCommand(client: MaidBoye, interaction: CommandInteraction): Pr
     void run.catch(async (err: unknown) => reportError(client, interaction, err, "command", [
         `Command: **${interaction.data.name}** (${typeName})`,
         ...type === ApplicationCommandTypes.CHAT_INPUT ? [`Arguments: ${args ?? "none"}`] : [],
-    ]));
+    ])).then(async () => afterEconomy(cmd.category, interaction));
     if (type === ApplicationCommandTypes.CHAT_INPUT && inGuild(interaction)) await runLeveling(interaction);
 }
 
@@ -179,6 +180,15 @@ async function runComponent(client: MaidBoye, interaction: ComponentInteraction)
         `Command: **${data.command ?? "null"}**`,
         `Data: \`\`\`json\n${JSON.stringify(data, null, 2)}\`\`\``,
     ]));
+    await afterEconomy(data.command === null ? undefined : CommandHandler.getCommand(ApplicationCommandTypes.CHAT_INPUT, data.command)?.category, interaction);
+}
+
+// achievements are checked after anything that could change someone's coins or items
+async function afterEconomy(category: string | undefined, interaction: CommandInteraction | ComponentInteraction): Promise<void> {
+    if (category !== "economy") return;
+    await announceAchievements(interaction).catch((err: unknown) => {
+        log.error(`Checking ${interaction.user.id}'s achievements failed:`, err);
+    });
 }
 
 async function runModal(client: MaidBoye, interaction: ModalSubmitInteraction): Promise<void> {

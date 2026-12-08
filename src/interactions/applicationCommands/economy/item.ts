@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionTypes, ComponentTypes } from "oceanic.js";
 
 import { t } from "../../../i18n/index.ts";
+import { bumpStat } from "../../../util/Achievements.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { isNSFW } from "../../../util/Images.ts";
@@ -53,6 +54,7 @@ async function open(interaction: CommandInteraction, crate: CrateID, amount: num
         await interaction.reply({ content: t("commands.item.notEnough", itemName(crate), have) });
         return;
     }
+    await bumpStat(interaction.user.id, "crates", amount);
     const counts = new Map<ItemID, number>();
     for (const item of found) counts.set(item, (counts.get(item) ?? 0) + 1);
     await interaction.reply({

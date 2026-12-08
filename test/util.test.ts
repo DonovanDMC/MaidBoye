@@ -182,6 +182,23 @@ test("every shop section fits in one embed", async () => {
     }
 });
 
+test("every achievement has text, and the list fits in one embed", async () => {
+    const { AchievementIDs, Achievements } = await import("../src/util/Achievements.ts");
+    const { achievementsPage } = await import("../src/interactions/applicationCommands/economy/achievements.ts");
+    const { default: en } = await import("../src/i18n/en/index.ts");
+    for (const id of AchievementIDs) {
+        expect(en.achievements.list[id], id).toBeDefined();
+        expect(Achievements[id].goal, id).toBeGreaterThan(0);
+    }
+    const currency = { emoji: `<a:${"x".repeat(32)}:${"1".repeat(20)}>`, name: "x".repeat(32) };
+    const progress = Object.fromEntries(AchievementIDs.map(id => [id, 99_999])) as never;
+    for (const nsfw of [false, true]) {
+        const { description } = achievementsPage(progress, new Map(), currency, nsfw);
+        // the only custom emoji is the currency's, which is already full length here
+        expect(description.length, String(nsfw)).toBeLessThan(4096);
+    }
+});
+
 test("bugsink links", async () => {
     const { bugsinkLink } = await import("../src/util/ErrorReporting.ts");
     const id = "ec904c13f20e4d319465f6fc3ffa37a2";

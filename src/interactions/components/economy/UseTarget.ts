@@ -1,4 +1,5 @@
 import { t } from "../../../i18n/index.ts";
+import { bumpStat } from "../../../util/Achievements.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { isItem } from "../../../util/Items.ts";
@@ -26,6 +27,7 @@ export default defineComponent<ValidLocation.BOTH, { item: string }>({
             await interaction.editParent(replaceContent({ content: t("commands.item.gone") }));
             return;
         }
+        await bumpStat(interaction.user.id, "used-on");
         await interaction.editParent(replaceContent({ content: useText(item, interaction.user.mention, target.mention), allowedMentions: { users: [target.id] } }));
     },
 });

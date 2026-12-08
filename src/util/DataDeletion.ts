@@ -40,6 +40,8 @@ export async function deleteUserData(id: string): Promise<void> {
             weekly_at = NULL, chores_at = NULL, rank_card = '{}', updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${id}`;
         await DB`DELETE FROM inventory WHERE user_id = ${id}`;
         await DB`DELETE FROM economy_log WHERE user_id = ${id}`;
+        await DB`DELETE FROM achievements WHERE user_id = ${id}`;
+        await DB`DELETE FROM user_stats WHERE user_id = ${id}`;
     }
     const levels = await scanKeys(`leveling:${id}:*`);
     if (levels.length !== 0) await Redis.del(...levels);

@@ -24,6 +24,8 @@ const { addItem, getInventory, openCrate, removeItem } = await import("../src/ut
 const { useItem } = await import("../src/util/ItemUses.ts");
 const { settle } = await import("../src/util/Games.ts");
 const { MessageCommands } = await import("../src/util/MessageCommands.ts");
+const { Achievements, bumpStat, checkAchievements, getProgress, getUnlocked, unlockedText } = await import("../src/util/Achievements.ts");
+const { calcExp } = await import("../src/util/Leveling.ts");
 const { default: Config } = await import("../src/config/Config.ts");
 const { buyCosmetic, getOwnedCosmetics, getRankCardStyle, resetRankCardStyle, setRankCardStyle } = await import("../src/util/Cosmetics.ts");
 
@@ -178,7 +180,9 @@ describe.skipIf(!enabled)("database", () => {
 
         test("a top.gg webhook through the api", async () => {
             process.env.MAIDBOYE_VOTES_TOPGG = "whs_test";
-            const client = { user: { id: "100000000000000099" }, ready: true, getUser: async () => null, guilds: new Map() } as never;
+            const dms: Array<string> = [];
+            const voter = { bot: false, createDM: async (): Promise<object> => ({ createMessage: async ({ content }: { content: string }): Promise<number> => dms.push(content) }) };
+            const client = { user: { id: "100000000000000099" }, ready: true, getUser: async () => voter, guilds: new Map() } as never;
             const server = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: createRouter(client).toRoutes() });
             const body = JSON.stringify({ type: "vote.create", data: { id: "v3", weight: 1, expires_at: later().toISOString(), project: { platform_id: "100000000000000099" }, user: { platform_id: user(3) } } });
             const time = Math.floor(Date.now() / 1000);
@@ -188,6 +192,10 @@ describe.skipIf(!enabled)("database", () => {
             expect(await send(signature)).toBe(204);
             expect(await send(`t=${time},v1=${"0".repeat(64)}`)).toBe(401);
             expect(await Vote.getCount(user(3))).toBe(1);
+            // the thank you isn't waited on
+            for (let i = 0; i < 100 && dms.length === 0; i++) await Bun.sleep(10);
+            expect(dms).toHaveLength(1);
+            expect(dms[0]).toContain("Supporter");
             delete process.env.MAIDBOYE_VOTES_DISCORD_BOT_LIST;
             expect((await fetch(`${server.url.href}votes/discordbotlist`, { method: "POST", body: "{}" })).status).toBe(404);
             await server.stop(true);
@@ -200,8 +208,8 @@ describe.skipIf(!enabled)("database", () => {
     });
 
     describe("economy", () => {
-        test("the top.gg vote paid out", async () => {
-            expect(await getBalance(user(3))).toBe(Economy.vote);
+        test("the top.gg vote paid out, and unlocked its achievement", async () => {
+            expect(await getBalance(user(3))).toBe(Economy.vote + Achievements.voter.reward);
         });
 
         test("coins can't go below zero, and everything is logged", async () => {
@@ -237,7 +245,7 @@ describe.skipIf(!enabled)("database", () => {
 
         test("the coin leaderboard and badges", async () => {
             const { values } = await getCoinLeaderboard(1, 2);
-            expect(values).toEqual([{ user: user(13), balance: Economy.daily * 3 + Economy.dailyStreak + 20 }, { user: user(3), balance: Economy.vote }]);
+            expect(values).toEqual([{ user: user(3), balance: Economy.vote + Achievements.voter.reward }, { user: user(13), balance: Economy.daily * 3 + Economy.dailyStreak + 20 }]);
             expect(await voterBadges(user(3))).toHaveLength(1);
             expect(await voterBadges(user(13))).toEqual([]);
         });
@@ -329,6 +337,34 @@ describe.skipIf(!enabled)("database", () => {
             expect(await run("devhelp")).toBe(true);
             expect(sent.at(-1)).toContain("`eval [-d] [-s] [-r] <code>`");
             expect(await getBalance(user(24))).toBe(500);
+        });
+
+        test("achievements come from what they've done, and are only paid once", async () => {
+            expect(await checkAchievements(user(25))).toEqual([]);
+            await addCoins(user(25), 1000, "test");
+            await DB`UPDATE users SET levels = jsonb_build_object(${GUILD}::TEXT, ${calcExp(5).total}::INT) WHERE id = ${user(25)}`;
+            await bumpStat(user(25), "search", 3);
+            expect((await checkAchievements(user(25))).toSorted()).toEqual(["balance-1k", "level-5"]);
+            expect(await getBalance(user(25))).toBe(1000 + 100 + 250);
+            expect((await getProgress(user(25)))["search-50"]).toBe(3);
+            // two checks at once
+            await bumpStat(user(25), "jackpot");
+            const [a, b] = await Promise.all([checkAchievements(user(25)), checkAchievements(user(25))]);
+            expect([...a, ...b]).toEqual(["jackpot"]);
+            expect(await getBalance(user(25))).toBe(1350 + 2000);
+            expect([...(await getUnlocked(user(25))).keys()].toSorted()).toEqual(["balance-1k", "jackpot", "level-5"]);
+            await deleteUserData(user(25));
+            expect((await getUnlocked(user(25))).size).toBe(0);
+            expect((await getProgress(user(25)))["search-50"]).toBe(0);
+        });
+
+        test("lewd achievements are only said in nsfw channels", () => {
+            const currency = { emoji: "E", name: "coins" };
+            expect(unlockedText(["perform-10"], currency, false)).toBeNull();
+            const text = unlockedText(["perform-10", "jackpot"], currency, false)!;
+            expect(text).toContain("Jackpot");
+            expect(text).not.toContain("Crowd Pleaser");
+            expect(unlockedText(["perform-10"], currency, true)).toContain("Crowd Pleaser");
         });
 
         test("deleting their data takes their coins", async () => {

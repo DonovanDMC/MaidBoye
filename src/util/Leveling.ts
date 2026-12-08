@@ -6,8 +6,11 @@ import Vote from "../db/Models/Vote.ts";
 import Redis, { scanKeys } from "../db/Redis.ts";
 import { t } from "../i18n/index.ts";
 
+import { checkAchievements, unlockedText } from "./Achievements.ts";
 import { Economy, Leaderboard, Leveling as Rates } from "./Constants.ts";
+import { getCurrency } from "./Economy.ts";
 import { makeEmbed } from "./Embeds.ts";
+import { isNSFW } from "./Images.ts";
 import { debug } from "./Logger.ts";
 
 export interface LevelInfo {
@@ -99,20 +102,24 @@ export async function runLeveling(input: GuildCommandInteraction | Message<AnyTe
             debug("leveling:roles", `Failed to add the role ${role} to ${user.tag} (${user.id}, ${input.guildID})`);
         });
     }
+    // level ones are only said with the level up, otherwise they're just there in /achievements
+    const unlocked = await checkAchievements(user.id).catch(() => []);
     if (!gConfig.settings.announceLevelUp) return;
 
+    const achievements = unlockedText(unlocked, await getCurrency(input.guildID), isNSFW(input.channel));
+    const extra = achievements === null ? "" : `\n\n${achievements}`;
     const gained = roles.length === 0 ? "" : t("commands.rank.rolesGained", roles.map(role => `- <@&${role}>`).join("\n"));
     const permissions = input.channel.permissionsOf(input.client.user.id);
     if (!permissions.has("SEND_MESSAGES")) {
         const names = roles.length === 0 ? "" : t("commands.rank.rolesGained", roles.map(role => `- ${input.channel.guild.roles.get(role)?.name ?? `<@&${role}>`}`).join("\n"));
         await user.createDM()
-            .then(async dm => dm.createMessage({ content: t("commands.rank.levelUpDM", input.channel.guild.name, oldLevel, level, names) }))
+            .then(async dm => dm.createMessage({ content: `${t("commands.rank.levelUpDM", input.channel.guild.name, oldLevel, level, names)}${extra}` }))
             .catch(() => null);
         return;
     }
     const content: CreateMessageOptions = permissions.has("EMBED_LINKS")
-        ? { embeds: makeEmbed(true, user).setTitle(t("commands.rank.levelUpTitle")).setDescription(t("commands.rank.levelUp", `<@${user.id}>`, oldLevel, level, gained)).toJSON(true) }
-        : { content: t("commands.rank.levelUp", `<@${user.id}>`, oldLevel, level, gained), allowedMentions: { users: false, roles: false } };
+        ? { embeds: makeEmbed(true, user).setTitle(t("commands.rank.levelUpTitle")).setDescription(`${t("commands.rank.levelUp", `<@${user.id}>`, oldLevel, level, gained)}${extra}`).toJSON(true) }
+        : { content: `${t("commands.rank.levelUp", `<@${user.id}>`, oldLevel, level, gained)}${extra}`, allowedMentions: { users: false, roles: false } };
     // a normal message, since a followup could take the place of the command's own response
     const message = await input.channel.createMessage(content).catch(() => null);
     if (message) setTimeout(() => void message.delete().catch(() => null), 20_000);
