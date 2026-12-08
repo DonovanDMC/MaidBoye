@@ -140,7 +140,8 @@ const presences: Array<[minuteParity: number, second: number, presence: UpdatePr
 ];
 
 export function getPresence(time = new Date()): UpdatePresenceOptions | undefined {
-    return presences.find(([parity, second]) => time.getMinutes() % 2 === parity && time.getSeconds() === second)?.[2];
+    const slot = Math.floor(time.getSeconds() / 20) * 20;
+    return presences.find(([parity, second]) => time.getMinutes() % 2 === parity && slot === second)?.[2];
 }
 
 export {default as emojis} from "./emojis.json";

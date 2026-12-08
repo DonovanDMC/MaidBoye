@@ -24,10 +24,15 @@ export default defineEvent("ready", async function readyEvent() {
     startAutoPosting(this);
     startFurryBotStatus();
     startBotLists(this);
-    setInterval(() => {
+    let lastPresence: ReturnType<typeof getPresence>;
+    const updatePresence = (): void => {
         const presence = getPresence();
-        if (presence) this.editStatus(presence.status, presence.activities).catch((err: unknown) => { log.warn("Failed to update the status:", err); });
-    }, 1000);
+        if (!presence || presence === lastPresence) return;
+        lastPresence = presence;
+        this.editStatus(presence.status, presence.activities).catch((err: unknown) => { log.warn("Failed to update the status:", err); });
+    };
+    updatePresence();
+    setInterval(updatePresence, 1000);
     log.info(`Ready as ${this.user.tag} in ${ms(Math.round(performance.now()), { words: true, ms: true, shortMS: true })}`);
     track("READY");
 });
