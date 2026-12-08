@@ -146,4 +146,4 @@ export function getPresence(time = new Date()): UpdatePresenceOptions | undefine
     return presences.find(([parity, second]) => time.getMinutes() % 2 === parity && slot === second)?.[2];
 }
 
-export {default as emojis} from "./emojis.json";
+export { emojis } from "./Emojis.ts";

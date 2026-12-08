@@ -1,3 +1,5 @@
+import { withMood } from "../util/Emojis.ts";
+
 import en from "./en/index.ts";
 
 import type { Locale } from "oceanic.js";
@@ -23,12 +25,12 @@ function lookup(text: Text, key: string): unknown {
     return value;
 }
 
-function translator(text: Text): Translator {
+function translator(text: Text, moods = true): Translator {
     return ((key: string, ...args: Array<unknown>) => {
-        const value = lookup(text, key);
-        if (typeof value === "function") return (value as (...a: Array<unknown>) => unknown)(...args);
+        let value = lookup(text, key);
+        if (typeof value === "function") value = (value as (...a: Array<unknown>) => unknown)(...args);
         if (value === undefined) throw new Error(`Missing text: ${key}`);
-        return value;
+        return moods && typeof value === "string" ? withMood(value) : value;
     }) as Translator;
 }
 
@@ -39,6 +41,8 @@ export function getT(locale?: string): Translator {
 }
 
 export const t = translator(en);
+/** Without the bot's emojis, for places a custom emoji can't show, like autocomplete and footers */
+export const tPlain = translator(en, false);
 
 /** For keys built at runtime, like a command's description. Undefined if it's missing or isn't plain text */
 export function findText(key: string, locale?: string): string | undefined {

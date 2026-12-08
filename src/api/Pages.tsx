@@ -1,4 +1,4 @@
-import { t } from "../i18n/index.ts";
+import { tPlain } from "../i18n/index.ts";
 
 import type { PropsWithChildren } from "@kitajs/html";
 
@@ -23,28 +23,28 @@ function Page({ title, children }: PropsWithChildren<{ title: string }>): JSX.El
 
 export function FeaturePage({ name, description }: { description: string | null; name: string }): JSX.Element {
     return (
-        <Page title={t("common.pages.featureTitle", name)}>
-            {description === null ? <h1 safe>{t("common.pages.unknownFeature", name)}</h1> : <h1>{description}</h1>}
+        <Page title={tPlain("common.pages.featureTitle", name)}>
+            {description === null ? <h1 safe>{tPlain("common.pages.unknownFeature", name)}</h1> : <h1>{description}</h1>}
         </Page>
     );
 }
 
 export function InviteDonePage(): JSX.Element {
     return (
-        <Page title={t("common.pages.inviteTitle")}>
+        <Page title={tPlain("common.pages.inviteTitle")}>
             <h2>
-                {t("common.pages.thanks")}
+                {tPlain("common.pages.thanks")}
                 {" "}
                 <u>/help</u>
                 {" "}
-                {t("common.pages.thanksAfter")}
+                {tPlain("common.pages.thanksAfter")}
             </h2>
             <h2>
-                {t("common.pages.support")}
+                {tPlain("common.pages.support")}
                 {" "}
-                <a href="/links/support">{t("common.pages.supportLink")}</a>
+                <a href="/links/support">{tPlain("common.pages.supportLink")}</a>
                 {" "}
-                {t("common.pages.supportAfter")}
+                {tPlain("common.pages.supportAfter")}
             </h2>
         </Page>
     );

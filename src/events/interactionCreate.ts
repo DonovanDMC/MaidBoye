@@ -13,7 +13,7 @@ import Config from "../config/Config.ts";
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Redis from "../db/Redis.ts";
-import { t } from "../i18n/index.ts";
+import { t, tPlain } from "../i18n/index.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import Command, { inGuild, type AckResult, type AnyCommand, type AutocompleteInteraction, type CommandInteraction, type ComponentInteraction, type ModalSubmitInteraction, ValidLocation } from "../util/cmd/Command.ts";
 import CommandHandler from "../util/cmd/CommandHandler.ts";
@@ -210,7 +210,7 @@ async function runAutocomplete(client: MaidBoye, interaction: AutocompleteIntera
     await handler.handle.call(client, interaction, focused).catch(async (err: unknown) => {
         if (err instanceof DiscordRESTError && err.code === (JSONErrorCodes.UNKNOWN_INTERACTION as number)) return;
         const code = await handleError(client, err, "autocomplete", [...where(interaction), `Command: **${interaction.data.name}**`, `Focused: **${focused.name}**`, `Value: **${String(focused.value)}**`].join("\n"));
-        await interaction.result([{ name: t("common.checks.autocompleteError", code), value: "invalid" }]).catch(() => null);
+        await interaction.result([{ name: tPlain("common.checks.autocompleteError", code), value: "invalid" }]).catch(() => null);
     });
 }
 

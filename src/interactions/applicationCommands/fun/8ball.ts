@@ -1,7 +1,7 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type MessageActionRow } from "oceanic.js";
 
-import { t } from "../../../i18n/index.ts";
+import { t, tPlain } from "../../../i18n/index.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { EightBallAnswers, Icons } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -22,7 +22,7 @@ export default new Command(import.meta.url, "8ball")
                 .setTitle(t("commands.8ball.title"))
                 .setDescription(t("commands.8ball.body", question))
                 .setImage(randomAnswer())
-                .setFooter(t("commands.8ball.footer"), Icons.bot)
+                .setFooter(tPlain("commands.8ball.footer"), Icons.bot)
                 .toJSON(true),
             components: new ComponentBuilder<MessageActionRow>()
                 .addInteractionButton({ customID: State.new(interaction.user.id, "8ball", "new").encode(), label: t("commands.8ball.newAnswer"), style: ButtonColors.BLURPLE })
