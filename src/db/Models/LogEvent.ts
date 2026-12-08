@@ -106,7 +106,7 @@ export const LoggingFailures = new WebhookFailures<LogEvent>({
 });
 
 export default class LogEvent {
-    static MAX_EVENTS = 100;
+    static MAX_EVENTS = 200;
     static MAX_EVENTS_PER_TYPE = 5;
     static TABLE = "logevents";
     channelID: string;
