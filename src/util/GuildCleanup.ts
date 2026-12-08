@@ -2,6 +2,7 @@ import DB from "../db/DB.ts";
 import Redis, { multi, scanKeys } from "../db/Redis.ts";
 
 import { getLogger } from "./Logger.ts";
+import { cleanupAuditLog } from "./StaffAudit.ts";
 
 import type MaidBoye from "../Client.ts";
 
@@ -20,7 +21,7 @@ export async function markLeft(guild: string): Promise<void> {
 export async function purgeGuild(guild: string): Promise<void> {
     await DB.begin(async (sql) => {
         // the modlog references strikes, timed and warnings, so it goes first
-        for (const table of ["modlog", "warnings", "strikes", "timed", "logevents", "autoposting"]) await sql`DELETE FROM ${sql(table)} WHERE guild_id = ${guild}`;
+        for (const table of ["modlog", "warnings", "strikes", "timed", "logevents", "autoposting", "audit_log"]) await sql`DELETE FROM ${sql(table)} WHERE guild_id = ${guild}`;
         await sql`DELETE FROM guilds WHERE id = ${guild}`;
         await sql`UPDATE users SET levels = levels - ${guild}::TEXT, updated_at = CURRENT_TIMESTAMP(3) WHERE jsonb_exists(levels, ${guild})`;
     });
@@ -30,6 +31,8 @@ export async function purgeGuild(guild: string): Promise<void> {
 }
 
 async function run(client: MaidBoye): Promise<void> {
+    const audits = await cleanupAuditLog();
+    if (audits !== 0) log.info(`Removed ${audits} old audit log entries`);
     const rows = await DB<Array<{ id: string }>>`SELECT id FROM guilds WHERE left_at <= ${new Date(Date.now() - RETENTION_DAYS * 86_400_000)}`;
     for (const { id } of rows) {
         if (client.guilds.has(id)) await markJoined(id);

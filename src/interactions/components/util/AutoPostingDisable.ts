@@ -4,6 +4,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { PermissionsByName } from "../../../util/Names.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 import { describeEntry, getEntry } from "../../applicationCommands/util/autoposting.ts";
 
 export default defineComponent<ValidLocation.GUILD, { entry: string }>({
@@ -18,6 +19,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
         if (id === "all") {
             const entries = await AutoPostingEntry.getAll(interaction.guildID, "enabled");
             for (const entry of entries) await entry.disable(AutoPostingStatus.DISABLED);
+            await audit(this, interaction, { type: "autoposting-disabled-all", count: entries.length });
             await interaction.editParent(replaceContent({ content: t("commands.autoposting.disabledAll", entries.length) }));
             return;
         }
@@ -31,6 +33,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             return;
         }
         await entry.disable(AutoPostingStatus.DISABLED);
+        await audit(this, interaction, { type: "autoposting-disabled", post: entry.type, time: entry.time, channel: entry.channelID });
         await interaction.editParent(replaceContent({ content: t("commands.autoposting.disabledOne", describeEntry(entry)) }));
     },
 });

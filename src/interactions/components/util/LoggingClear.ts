@@ -4,6 +4,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { PermissionsByName } from "../../../util/Names.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 
 export default defineComponent<ValidLocation.GUILD, { channel: string | null }>({
     command: "logging",
@@ -16,6 +17,7 @@ export default defineComponent<ValidLocation.GUILD, { channel: string | null }>(
         }
         const entries = (await LogEvent.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);
         for (const entry of entries) await entry.delete();
+        await audit(this, interaction, { type: "logging-cleared", count: entries.length, channel });
         await interaction.editParent(replaceContent({ content: t("commands.logging.cleared", entries.length, channel) }));
     },
 });

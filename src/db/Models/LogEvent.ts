@@ -73,6 +73,7 @@ export enum LogEvents {
     VOICE_LEAVE = 47,
     VOICE_STATE_UPDATE = 48,
     INVITE_TRACKING = 49,
+    STAFF_ACTIONS = 50,
 }
 export const LogEventsTotal = Object.keys(LogEvents).length / 2;
 export const LogEventsAllValue = LogEventsTotal - 1;
@@ -86,7 +87,7 @@ export const LogCategories = {
     INVITES: [LogEvents.INVITE_CREATE, LogEvents.INVITE_DELETE, LogEvents.INVITE_TRACKING],
     MEMBERS: [LogEvents.MEMBER_ADD, LogEvents.MEMBER_REMOVE, LogEvents.MEMBER_KICK, LogEvents.MEMBER_UPDATE],
     MESSAGES: [LogEvents.MESSAGE_DELETE, LogEvents.MESSAGE_DELETE_BULK, LogEvents.MESSAGE_UPDATE],
-    MISC: [LogEvents.ALL, LogEvents.GUILD_UPDATE, LogEvents.USER_UPDATE],
+    MISC: [LogEvents.ALL, LogEvents.GUILD_UPDATE, LogEvents.USER_UPDATE, LogEvents.STAFF_ACTIONS],
     ROLES: [LogEvents.ROLE_CREATE, LogEvents.ROLE_DELETE, LogEvents.ROLE_UPDATE],
     SCHEDULED_EVENTS: [LogEvents.SCHEDULED_EVENT_CREATE, LogEvents.SCHEDULED_EVENT_DELETE, LogEvents.SCHEDULED_EVENT_UPDATE, LogEvents.SCHEDULED_EVENT_USER_ADD, LogEvents.SCHEDULED_EVENT_USER_REMOVE],
     STAGE_INSTANCES: [LogEvents.STAGE_INSTANCE_CREATE, LogEvents.STAGE_INSTANCE_DELETE, LogEvents.STAGE_INSTANCE_UPDATE],

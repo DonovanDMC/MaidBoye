@@ -4,6 +4,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { PermissionsByName } from "../../../util/Names.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 import { clearPending, getPending } from "../../../util/WelcomeEditor.ts";
 
 export default defineComponent<ValidLocation.GUILD, { uuid: string }>({
@@ -22,6 +23,7 @@ export default defineComponent<ValidLocation.GUILD, { uuid: string }>({
         }
         await (await GuildConfig.get(interaction.guildID)).edit({ welcome_join_message: pending.join, welcome_leave_message: pending.leave });
         await clearPending(interaction.guildID, uuid);
+        await audit(this, interaction, { type: "welcome-set" });
         await interaction.editParent(replaceContent({ content: t("commands.welcome.updated") }));
     },
 });

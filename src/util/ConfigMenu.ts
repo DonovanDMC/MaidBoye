@@ -5,11 +5,13 @@ import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import { findText, t } from "../i18n/index.ts";
 
+import { inGuild } from "./cmd/Command.ts";
 import CommandOption from "./cmd/CommandOption.ts";
 import { Colors, E621ThumbnailTypes, emojis, YiffTypes } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
 import { defineComponent } from "./interactions/Handlers.ts";
 import { replaceContent } from "./Messages.ts";
+import { audit } from "./StaffAudit.ts";
 import State from "./State.ts";
 import { ucwords } from "./Strings.ts";
 
@@ -47,6 +49,12 @@ const pageCount = (menu: { options: Array<unknown> }): number => Math.ceil(menu.
 function formatValue<C>(option: ConfigOption<C>, value: boolean | string): string {
     if (option.type === "choice") return `\`${option.choices.find(choice => choice.value === value)?.label ?? String(value)}\``;
     return `\`${option.yesNo ? (value ? t("common.yes") : t("common.no")) : (value ? t("common.enabled") : t("common.disabled"))}\``;
+}
+
+/** A server setting's change, for the audit log. Null if the setting is gone */
+export function settingText(id: string, value: boolean | string): string | null {
+    const option = Settings.options.find(opt => opt.id === id);
+    return option === undefined ? null : t("audit.actions.setting", option.name, formatValue(option, value));
 }
 
 function validValues<C>(option: ConfigOption<C>): string {
@@ -184,6 +192,8 @@ export function menuComponent<C>(menu: ConfigMenu<C>, action: "configure" | "men
                         if (value === "gif") value = "image";
                         if (!option.choices.some(choice => choice.value === value)) throw new Error(`Invalid value for ${menu.key} "${option.name}": ${String(value)}`);
                     }
+                    // only server settings are audited, and only if it actually changes
+                    if (menu.command === "settings" && option.get(config) !== value && inGuild(interaction)) await audit(this, interaction, { type: "setting", setting: option.id, value: value! });
                     await interaction.editParent(await setOption(menu, id, config, interaction.user, value!));
                     break;
                 }

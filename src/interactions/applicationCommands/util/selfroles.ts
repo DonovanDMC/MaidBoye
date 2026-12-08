@@ -29,6 +29,8 @@ const roleOption = (): InstanceType<typeof Command.Option> => new Command.Option
 
 export default new Command(import.meta.url, "selfroles")
     .setPermissions("bot", "MANAGE_ROLES")
+    // only staff can change the list, anyone can join
+    .setAudit(["add", "remove"])
     .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list"))
     .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "join").addOption(roleOption()))
     .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "leave").addOption(roleOption()))

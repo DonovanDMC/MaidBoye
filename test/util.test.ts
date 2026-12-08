@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ApplicationCommandOptionTypes } from "oceanic.js";
 
 import { calcExp, calcLevel } from "../src/util/Leveling.ts";
 import State from "../src/util/State.ts";
@@ -197,6 +198,66 @@ test("every achievement has text, and the list fits in one embed", async () => {
         // the only custom emoji is the currency's, which is already full length here
         expect(description.length, String(nsfw)).toBeLessThan(4096);
     }
+});
+
+describe("staff audit", () => {
+    const command = (name: string, sub: string | null, options: Array<{ name: string; type: number; value: unknown }> = []): never => ({
+        data: { type: 1, name, options: { raw: sub === null ? options : [{ type: 1, name: sub, options }], getOptions: () => options } },
+    }) as never;
+
+    test("webhook tokens are left out", async () => {
+        const { redact } = await import("../src/util/StaffAudit.ts");
+        expect(redact("set https://discord.com/api/webhooks/123/abc-DEF_ghi up")).toBe("set webhook 123 up");
+        expect(redact("https://canary.discordapp.com/api/v10/webhooks/456/tok")).toBe("webhook 456");
+        expect(redact("x".repeat(2000)).length).toBeLessThanOrEqual(1000);
+    });
+
+    test("which commands are recorded", async () => {
+        const { isAudited } = await import("../src/util/StaffAudit.ts");
+        const { default: ban } = await import("../src/interactions/applicationCommands/mod/ban.ts");
+        const { default: tag } = await import("../src/interactions/applicationCommands/util/tag.ts");
+        const { default: audit } = await import("../src/interactions/applicationCommands/mod/audit.ts");
+        const { default: balance } = await import("../src/interactions/applicationCommands/economy/balance.ts");
+        expect(isAudited(ban, command("ban", null))).toBe(true);
+        expect(isAudited(tag, command("tag", "create"))).toBe(true);
+        expect(isAudited(tag, command("tag", "get"))).toBe(false);
+        expect(isAudited(audit, command("audit", null))).toBe(false);
+        expect(isAudited(balance, command("balance", null))).toBe(false);
+    });
+
+    test("commands are stored with their arguments, and shown as they were run", async () => {
+        const { commandAction, commandPath, describeAudit } = await import("../src/util/StaffAudit.ts");
+        const ban = commandAction(command("ban", null, [{ name: "user", type: 6, value: "1" }, { name: "reason", type: 3, value: "see https://discord.com/api/webhooks/9/tok" }, { name: "days", type: 4, value: 2 }]));
+        const { USER, STRING, INTEGER } = ApplicationCommandOptionTypes;
+        expect(ban).toEqual({ type: "command", kind: "chat", name: "ban", path: [], args: [{ name: "user", type: USER, value: "1" }, { name: "reason", type: STRING, value: "see webhook 9" }, { name: "days", type: INTEGER, value: 2 }] });
+        expect(describeAudit(ban)).toBe("`/ban` user: <@1> reason: see webhook 9 days: 2");
+        expect(describeAudit(commandAction(command("logging", "add", [{ name: "channel", type: 7, value: "2" }])))).toBe("`/logging add` channel: <#2>");
+        expect(describeAudit(commandAction({ data: { type: 2, name: "Inspect", targetID: "3" } } as never))).toBe("`Inspect` on <@3>");
+        // a group's subcommand without options
+        expect(commandPath([{ type: 2, name: "config", options: [{ type: 1, name: "reset" }] }] as never)).toEqual(["config", "reset"]);
+    });
+
+    test("every type can be shown, and ones it doesn't know don't break it", async () => {
+        const { describeAudit } = await import("../src/util/StaffAudit.ts");
+        const { LogEvents } = await import("../src/db/Models/LogEvent.ts");
+        const { AutoPostingTypes } = await import("../src/db/Models/AutoPostingEntry.ts");
+        const post = AutoPostingTypes.BIRB;
+        const actions = [
+            { type: "setting", setting: "level-up-announcements", value: true },
+            { type: "setting", setting: "gone", value: true },
+            { type: "webhook", command: "modlog", channel: "1" },
+            { type: "modlog-reset" }, { type: "welcome-reset" }, { type: "welcome-set" },
+            { type: "logging-cleared", count: 2, channel: null }, { type: "autoposting-cleared", count: 1, channel: "1" },
+            { type: "logging-removed", event: LogEvents.MESSAGE_DELETE, channel: "1" },
+            { type: "autoposting-removed", post, time: 5, channel: "1" }, { type: "autoposting-disabled", post, time: 5, channel: "1" }, { type: "autoposting-enabled", post, time: 5, channel: "1" },
+            { type: "autoposting-disabled-all", count: 3 }, { type: "autoposting-enabled-all", count: 3 },
+            { type: "selfrole-added", role: "1" }, { type: "selfrole-removed", role: "1" },
+        ] as const;
+        for (const action of actions) expect(describeAudit(action), action.type).not.toContain("undefined");
+        expect(describeAudit({ type: "setting", setting: "level-up-announcements", value: true })).toStartWith("Changed **");
+        expect(describeAudit({ type: "logging-removed", event: LogEvents.MESSAGE_DELETE, channel: "1" })).toBe("Stopped logging **Message Delete** in <#1>");
+        expect(describeAudit({ type: "from-the-future" } as never)).toContain("`from-the-future`");
+    });
 });
 
 test("bugsink links", async () => {

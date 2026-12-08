@@ -3,6 +3,7 @@ import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 import { checkWelcome } from "../../../util/Welcome.ts";
 
 export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
@@ -24,6 +25,7 @@ export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
             return;
         }
         await gConfig.resetWelcome();
+        await audit(this, interaction, { type: "welcome-reset" });
         if (hook === null) {
             await interaction.editParent(replaceContent({ content: t("webhooks.reset", t("commands.welcome.what"), null) }));
             return;

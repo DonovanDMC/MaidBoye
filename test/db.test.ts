@@ -17,6 +17,7 @@ const { decrypt } = await import("../src/util/Encryption.ts");
 const { default: Vote } = await import("../src/db/Models/Vote.ts");
 const { createRouter } = await import("../src/api/index.ts");
 const { createHmac } = await import("node:crypto");
+const { ApplicationCommandOptionTypes } = await import("oceanic.js");
 const { addCoins, claim, formatCoins, getBalance, getCoinLeaderboard, getCurrency, transfer, voterBadges } = await import("../src/util/Economy.ts");
 const { Economy } = await import("../src/util/Constants.ts");
 const { deleteUserData } = await import("../src/util/DataDeletion.ts");
@@ -26,6 +27,7 @@ const { settle } = await import("../src/util/Games.ts");
 const { MessageCommands } = await import("../src/util/MessageCommands.ts");
 const { Achievements, bumpStat, checkAchievements, getProgress, getUnlocked, unlockedText } = await import("../src/util/Achievements.ts");
 const { calcExp } = await import("../src/util/Leveling.ts");
+const { AUDIT_RETENTION_DAYS, cleanupAuditLog, getAuditLog, recordAudit } = await import("../src/util/StaffAudit.ts");
 const { default: Config } = await import("../src/config/Config.ts");
 const { buyCosmetic, getOwnedCosmetics, getRankCardStyle, resetRankCardStyle, setRankCardStyle } = await import("../src/util/Cosmetics.ts");
 
@@ -141,10 +143,40 @@ describe.skipIf(!enabled)("database", () => {
         expect((JSON.parse(decrypt(list[0]!)) as { content: string }).content).toBe("message 4");
     });
 
+    test("the staff audit log keeps the data, pages, filters and cleans up", async () => {
+        const guild = "100000000000000003", client = {} as never;
+        const member = (id: string): never => ({ id }) as never;
+        for (let i = 0; i < 12; i++) await recordAudit(client, guild, member(i % 3 === 0 ? OTHER_USER : USER), { type: "selfrole-added", role: String(i) }, i === 11);
+        const ban = { type: "command" as const, kind: "chat" as const, name: "ban", path: [], args: [{ name: "user", type: ApplicationCommandOptionTypes.USER, value: USER }, { name: "days", type: ApplicationCommandOptionTypes.INTEGER, value: 2 }] };
+        await recordAudit(client, guild, member(USER), ban);
+        const first = await getAuditLog(guild, null, 1, 10);
+        expect(first.total).toBe(13);
+        // made in the same millisecond, so the order between them isn't checked
+        const all = [...first.values, ...(await getAuditLog(guild, null, 2, 10)).values];
+        expect(all.find(entry => entry.action.type === "command")).toMatchObject({ action: ban, failed: false, userID: USER });
+        const [{ kind }] = await DB<[{ kind: string }]>`SELECT jsonb_typeof(data) AS kind FROM audit_log WHERE guild_id = ${guild} AND type = 'command'`;
+        expect(kind).toBe("object");
+        expect(all.find(entry => entry.action.type === "selfrole-added" && entry.action.role === "11")).toMatchObject({ failed: true });
+        const theirs = await getAuditLog(guild, OTHER_USER, 1, 10);
+        expect(theirs.total).toBe(4);
+        expect(theirs.values.every(entry => entry.userID === OTHER_USER)).toBe(true);
+        expect((await getAuditLog(OTHER_GUILD, null, 1, 10)).total).toBe(0);
+        await DB`UPDATE audit_log SET created_at = NOW() - ${`${AUDIT_RETENTION_DAYS + 1} days`}::INTERVAL WHERE guild_id = ${guild} AND data->>'role' = '0'`;
+        expect(await cleanupAuditLog()).toBe(1);
+        expect((await getAuditLog(guild, null, 1, 10)).total).toBe(12);
+        // the page buttons carry the filter
+        const { getPage } = await import("../src/interactions/applicationCommands/mod/audit.ts");
+        const page = await getPage({ guildID: guild, user: { id: USER } } as never, OTHER_USER, 1);
+        const next = (page.components as Array<{ components: Array<{ customID: string }> }>)[0]!.components[2]!.customID;
+        expect(await State.fullDecode(next)).toMatchObject({ user: USER, command: "audit", action: "nav", target: OTHER_USER, page: 1, dir: 1 });
+    });
+
     test("purging a guild leaves the others alone", async () => {
         await LogEvent.create({ event: LogEvents.ALL, channel_id: "400000000000000002", webhook_id: "500000000000000001", webhook_token: "token", guild_id: GUILD });
         await Redis.set(`invites:${GUILD}:abc`, "1");
+        await DB`INSERT INTO audit_log ${DB({ id: crypto.randomUUID(), guild_id: GUILD, user_id: USER, type: "welcome-set" })}`;
         await purgeGuild(GUILD);
+        expect((await getAuditLog(GUILD, null, 1, 10)).total).toBe(0);
         expect(await GuildConfig.get(GUILD, false)).toBeNull();
         expect(await GuildConfig.get(OTHER_GUILD, false)).not.toBeNull();
         expect((await LogEvent.getAll(GUILD)).length).toBe(0);

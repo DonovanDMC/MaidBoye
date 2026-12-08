@@ -17,6 +17,7 @@ import { Icons } from "./Constants.ts";
 import { defineComponent, defineModal } from "./interactions/Handlers.ts";
 import { replaceContent } from "./Messages.ts";
 import { proxiedFetch, readBody } from "./req/Proxy.ts";
+import { audit } from "./StaffAudit.ts";
 import State, { type BaseState } from "./State.ts";
 import { validateURL } from "./Strings.ts";
 
@@ -127,6 +128,7 @@ export function selectWebhookComponent(command: string, after: AfterWebhook): Re
                 return;
             }
             await interaction.editParent(replaceContent(await after.call(this, interaction, channel, webhook, getExtra(state))));
+            await audit(this, interaction, { type: "webhook", command, channel });
         },
     });
 }
@@ -172,6 +174,7 @@ export function webhookModal(command: string, reason: string | ((extra: WebhookE
                 throw err;
             }
             await interaction.editOriginal(replaceContent(await after.call(this, interaction, channel, webhook, getExtra(state))));
+            await audit(this, interaction, { type: "webhook", command, channel });
         },
     });
 }

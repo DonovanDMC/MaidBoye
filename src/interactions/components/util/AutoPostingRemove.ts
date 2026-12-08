@@ -3,6 +3,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { PermissionsByName } from "../../../util/Names.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 import { describeEntry, getEntry } from "../../applicationCommands/util/autoposting.ts";
 
 export default defineComponent<ValidLocation.GUILD, { entry: string }>({
@@ -20,6 +21,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             return;
         }
         await entry.delete();
+        await audit(this, interaction, { type: "autoposting-removed", post: entry.type, time: entry.time, channel: entry.channelID });
         await interaction.editParent(replaceContent({ content: t("commands.autoposting.removedEntry", describeEntry(entry)) }));
     },
 });

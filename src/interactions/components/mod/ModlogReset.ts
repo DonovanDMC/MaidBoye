@@ -4,6 +4,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { checkModLog } from "../../../util/ModLog.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 
 export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
     command: "modlog",
@@ -24,6 +25,7 @@ export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
             return;
         }
         await gConfig.resetModLog();
+        await audit(this, interaction, { type: "modlog-reset" });
         if (hook === null) {
             await interaction.editParent(replaceContent({ content: t("webhooks.reset", "modlog", null) }));
             return;

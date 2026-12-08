@@ -94,6 +94,8 @@ function describeOptions(options: Array<ApplicationCommandOptions>, base: string
 }
 
 abstract class BaseCommand<G extends boolean, U extends boolean, V extends ValidLocation> {
+    // null goes by whether it needs a permission, see isAudited
+    audit: boolean | Array<string> | null = null;
     botPermissions: Array<PermissionEntry> = [];
     category = "";
     cooldown = 0;
@@ -117,6 +119,12 @@ abstract class BaseCommand<G extends boolean, U extends boolean, V extends Valid
             name: this.name,
             nameLocalizations: {},
         };
+    }
+
+    /** Whether it goes in the server's audit log, or which of its subcommands do */
+    setAudit(audit: boolean | Array<string>): this {
+        this.audit = audit;
+        return this;
     }
 
     setCooldown(time: number): this {

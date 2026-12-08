@@ -67,6 +67,14 @@ export default {
         locking: "locking",
         unlocking: "unlocking",
     },
+    audit: {
+        description: "See what staff have done through me in this server",
+        options: { user: "Only show what this person did", page: "Which page to show (default: 1)" },
+        title: "Staff Audit Log",
+        line: (time: string, entry: string): string => `${time} ${entry}`,
+        empty: (_user: string, days: number): string => `There's nothing here yet. Staff commands and setting changes show up here, and are kept for ${days} days.`,
+        emptyUser: (user: string, days: number): string => `<@${user}> hasn't done anything in the last ${days} days.`,
+    },
     modlog: {
         notYours: (user: string): string => `H-hey! That isn't for you, <@${user}>..`,
         caseName: (id: number): string => `Case #${id}`,

@@ -84,6 +84,8 @@ export default new Command(import.meta.url, "tag")
         content: interaction.data.options.getString("content") ?? "",
     }))
     .setValidLocation(ValidLocation.GUILD)
+    // only staff can change tags, anyone can read them
+    .setAudit(["create", "modify", "delete"])
     .setAck(async (_interaction, { sub }) => sub === "get" || sub === "info" ? "ephemeral-user" : "ephemeral")
     .setGuildLookup(true)
     .setExecutor(async function (interaction, { sub, name, page, content }, gConfig) {

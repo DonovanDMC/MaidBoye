@@ -24,6 +24,7 @@ import { Handlers } from "../util/interactions/Handlers.ts";
 import { runLeveling } from "../util/Leveling.ts";
 import { debug, getLogger } from "../util/Logger.ts";
 import { interactionChannelName, interactionGuildName, PermissionsByName } from "../util/Names.ts";
+import { commandAction, isAudited, recordAudit } from "../util/StaffAudit.ts";
 import State from "../util/State.ts";
 import { track } from "../util/Stats.ts";
 
@@ -150,10 +151,20 @@ async function runCommand(client: MaidBoye, interaction: CommandInteraction): Pr
     const run = cmd instanceof Command
         ? cmd.run.call(client, interaction as never, options, gConfig, uConfig, cmd)
         : cmd.run.call(client, interaction as never, gConfig, uConfig, cmd);
-    void run.catch(async (err: unknown) => reportError(client, interaction, err, "command", [
-        `Command: **${interaction.data.name}** (${typeName})`,
-        ...type === ApplicationCommandTypes.CHAT_INPUT ? [`Arguments: ${args ?? "none"}`] : [],
-    ])).then(async () => afterEconomy(cmd.category, interaction));
+    // staff commands are recorded once they're done, so it can say if they failed
+    const audited = inGuild(interaction) && isAudited(cmd, interaction);
+    void run.then(() => false, async (err: unknown) => {
+        await reportError(client, interaction, err, "command", [
+            `Command: **${interaction.data.name}** (${typeName})`,
+            ...type === ApplicationCommandTypes.CHAT_INPUT ? [`Arguments: ${args ?? "none"}`] : [],
+        ]);
+        return true;
+    }).then(async (failed) => {
+        if (audited) await recordAudit(client, interaction.guildID, interaction.member, commandAction(interaction), failed).catch((err: unknown) => {
+            log.error(`Failed to record ${interaction.user.id}'s use of "${interaction.data.name}" in ${interaction.guildID}:`, err);
+        });
+        await afterEconomy(cmd.category, interaction);
+    });
     if (type === ApplicationCommandTypes.CHAT_INPUT && inGuild(interaction)) await runLeveling(interaction);
 }
 

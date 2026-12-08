@@ -1,0 +1,26 @@
+// plain, since it's a record for staff. the keys under actions are the types stored in the database
+export default {
+    userCommand: (name: string, target: string): string => `\`${name}\` on <@${target}>`,
+    messageCommand: (name: string, target: string): string => `\`${name}\` on a message (${target})`,
+    logTitle: "Staff Action",
+    entry: (user: string, action: string, failed: boolean): string => `<@${user}>: ${action}${failed ? "\n-# This failed partway through" : ""}`,
+    actions: {
+        "setting": (name: string, value: string): string => `Changed **${name}** to ${value}`,
+        "unknownSetting": (id: string): string => `Changed the setting \`${id}\`, which no longer exists`,
+        "unknown": (type: string): string => `Did something I don't know how to show (\`${type}\`)`,
+        "webhook": (command: string, channel: string): string => `Finished setting up \`/${command}\` in <#${channel}>`,
+        "modlog-reset": "Turned off the modlog",
+        "welcome-reset": "Turned off welcome messages",
+        "welcome-set": "Changed the welcome and leave messages",
+        "logging-cleared": (count: number, channel: string | null): string => `Removed ${count} log ${count === 1 ? "entry" : "entries"}${channel === null ? "" : ` in <#${channel}>`}`,
+        "logging-removed": (event: string, channel: string): string => `Stopped logging **${event}** in <#${channel}>`,
+        "autoposting-cleared": (count: number, channel: string | null): string => `Removed ${count} autoposting ${count === 1 ? "entry" : "entries"}${channel === null ? "" : ` in <#${channel}>`}`,
+        "autoposting-removed": (entry: string): string => `Removed autoposting ${entry}`,
+        "autoposting-disabled": (entry: string): string => `Turned off autoposting ${entry}`,
+        "autoposting-disabled-all": (count: number): string => `Turned off ${count} autoposting ${count === 1 ? "entry" : "entries"}`,
+        "autoposting-enabled": (entry: string): string => `Turned on autoposting ${entry}`,
+        "autoposting-enabled-all": (count: number): string => `Turned on ${count} autoposting ${count === 1 ? "entry" : "entries"}`,
+        "selfrole-added": (role: string): string => `Made <@&${role}> a self role`,
+        "selfrole-removed": (role: string): string => `Removed <@&${role}> from the self roles`,
+    },
+};

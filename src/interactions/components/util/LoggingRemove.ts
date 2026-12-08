@@ -4,6 +4,7 @@ import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { PermissionsByName } from "../../../util/Names.ts";
+import { audit } from "../../../util/StaffAudit.ts";
 import { eventName } from "../../applicationCommands/util/logging.ts";
 
 export default defineComponent<ValidLocation.GUILD, { entry: string }>({
@@ -21,6 +22,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             return;
         }
         await entry.delete();
+        await audit(this, interaction, { type: "logging-removed", event: entry.event, channel: entry.channelID });
         await interaction.editParent(replaceContent({ content: t("commands.logging.removed", eventName(entry.event), entry.channelID) }));
     },
 });
