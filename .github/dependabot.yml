@@ -9,7 +9,7 @@ updates:
     commit-message:
       include: "scope"
       prefix: ""
-    target-branch: "master"
+    target-branch: "dev"
     versioning-strategy: "increase"
     labels:
       - "dependencies"
