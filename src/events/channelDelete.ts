@@ -1,6 +1,7 @@
 import { AuditLogActionTypes } from "oceanic.js";
 
 import { LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
 import { makeEmbed } from "../util/Embeds.ts";
@@ -11,6 +12,6 @@ import type { EmbedBuilder } from "@oceanicjs/builders";
 
 export default defineEvent("channelDelete", async function channelDeleteEvent(channel) {
     if (!("guildID" in channel)) return;
-    await sendLogEmbed(this, channel.guild, LogEvents.CHANNEL_DELETE, (): EmbedBuilder => makeEmbed(true).setTitle("Channel Deleted").setColor(Colors.red).addField("Channel Info", channelInfo(channel), false),
+    await sendLogEmbed(this, channel.guild, LogEvents.CHANNEL_DELETE, (): EmbedBuilder => makeEmbed(true).setTitle(t("logs.titles.channelDeleted")).setColor(Colors.red).addField(t("logs.titles.channelInfo"), channelInfo(channel), false),
         AuditLogActionTypes.CHANNEL_DELETE, entry => entry.targetID === channel.id);
 });

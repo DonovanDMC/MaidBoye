@@ -3,6 +3,7 @@ import { ApplicationCommandOptionTypes, ComponentTypes, type InteractionContent,
 
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
+import { findText, t } from "../i18n/index.ts";
 
 import CommandOption from "./cmd/CommandOption.ts";
 import { Colors, E621ThumbnailTypes, emojis, YiffTypes } from "./Constants.ts";
@@ -16,11 +17,9 @@ import type { CommandInteraction, ComponentInteraction, ValidLocation } from "./
 import type { ApplicationCommandOptions } from "oceanic.js";
 
 interface Choice { emoji?: [emoji: string, type: "custom" | "default"]; label: string; value: string }
-export type ConfigOption<C> = {
-    description: string;
+interface OptionText { description: string; id: string; name: string; short?: string }
+export type ConfigOption<C> = OptionText & {
     emoji: [emoji: string, type: "custom" | "default"];
-    name: string;
-    short?: string;
 } & (
     | { get: (config: C) => boolean; set: (config: C, value: boolean) => Promise<unknown>; type: "boolean"; yesNo: boolean }
     | { choices: Array<Choice>; get: (config: C) => string; set: (config: C, value: string) => Promise<unknown>; type: "choice" }
@@ -31,33 +30,37 @@ export interface ConfigMenu<C> {
     get: (interaction: ComponentInteraction) => Promise<C>;
     key: "preference" | "setting";
     options: Array<ConfigOption<C>>;
-    title: string;
 }
 
 const PER_PAGE = 3;
 const dot = emojis.default.dot;
 
-export const slug = (option: { name: string }): string => option.name.toLowerCase().replaceAll(/\s/g, "-");
+export const slug = (option: { id: string }): string => option.id;
+
+// the id is also the subcommand's name, so it stays the same in every language
+function describe(command: ConfigMenu<unknown>["command"], id: string): OptionText {
+    const key = `commands.${command}.options.${id}`;
+    return { id, name: findText(`${key}.name`) ?? id, description: findText(`${key}.description`) ?? id, short: findText(`${key}.short`) };
+}
 const pageCount = (menu: { options: Array<unknown> }): number => Math.ceil(menu.options.length / PER_PAGE);
 
 function formatValue<C>(option: ConfigOption<C>, value: boolean | string): string {
     if (option.type === "choice") return `\`${option.choices.find(choice => choice.value === value)?.label ?? String(value)}\``;
-    return `\`${option.yesNo ? (value ? "Yes" : "No") : (value ? "Enabled" : "Disabled")}\``;
+    return `\`${option.yesNo ? (value ? t("common.yes") : t("common.no")) : (value ? t("common.enabled") : t("common.disabled"))}\``;
 }
 
 function validValues<C>(option: ConfigOption<C>): string {
     if (option.type === "choice") return option.choices.map(choice => `\`${choice.value}\``).join(", ");
-    return option.yesNo ? "`yes` or `no`" : "`enabled` or `disabled`";
+    return option.yesNo ? t("common.config.yesNo") : t("common.config.onOff");
 }
 
-const exitButton = (user: string): Parameters<ComponentBuilder["addInteractionButton"]>[0] => ({ customID: State.exit(user), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: "Exit", style: ButtonColors.RED });
+const exitButton = (user: string): Parameters<ComponentBuilder["addInteractionButton"]>[0] => ({ customID: State.exit(user), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: t("common.buttons.exit"), style: ButtonColors.RED });
 
 export function commandOptions<C>(menu: ConfigMenu<C>): Array<ApplicationCommandOptions> {
     return menu.options.map((option) => {
-        const value = new CommandOption(option.type === "boolean" ? ApplicationCommandOptionTypes.BOOLEAN : ApplicationCommandOptionTypes.STRING, "value")
-            .setDescription("the value to use");
+        const value = new CommandOption(option.type === "boolean" ? ApplicationCommandOptionTypes.BOOLEAN : ApplicationCommandOptionTypes.STRING, "value");
         if (option.type === "choice") value.setChoices(option.choices.map(choice => ({ name: choice.label, value: choice.value })));
-        return new CommandOption(ApplicationCommandOptionTypes.SUB_COMMAND, slug(option)).setDescription(option.description).addOption(value).finalizeOption();
+        return new CommandOption(ApplicationCommandOptionTypes.SUB_COMMAND, slug(option)).addOption(value).finalizeOption();
     });
 }
 
@@ -65,26 +68,26 @@ export function menuPage<C>(menu: ConfigMenu<C>, page: number, config: C, user: 
     const options = menu.options.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
     return replaceContent({
         embeds: makeEmbed(true, user)
-            .setTitle(menu.title)
+            .setTitle(t(`commands.${menu.command}.title`))
             .setDescription(options.map(option => [
                 `${option.emoji[0]} **${option.name}**`,
-                `${dot} Current Value: ${formatValue(option, option.get(config))}`,
-                `${dot} Valid Values: ${validValues(option)}`,
-                `${dot} Description: ${option.description}`,
+                `${dot} ${t("common.config.current", formatValue(option, option.get(config)))}`,
+                `${dot} ${t("common.config.valid", validValues(option))}`,
+                `${dot} ${t("common.config.about", option.description)}`,
                 "",
             ].join("\n")))
-            .setFooter(`UwU | Page ${page + 1}/${pageCount(menu)}`)
+            .setFooter(t("common.config.footer", page + 1, pageCount(menu)))
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: State.new(user.id, menu.command, "nav").with("dir", 0).with("page", page).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Previous", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: State.new(user.id, menu.command, "nav").with("dir", 1).with("page", page).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: "Next", style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.new(user.id, menu.command, "nav").with("dir", 0).with("page", page).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.config.previous"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.new(user.id, menu.command, "nav").with("dir", 1).with("page", page).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: t("common.config.next"), style: ButtonColors.BLURPLE })
             .addInteractionButton({ ...exitButton(user.id), style: ButtonColors.BLURPLE })
             .addSelectMenu({
                 customID: State.new(user.id, menu.command, "configure").encode(),
                 maxValues: 1,
                 minValues: 1,
                 options: options.map(option => ({ label: option.name, value: slug(option), description: option.short ?? option.description, emoji: ComponentBuilder.emojiToPartial(...option.emoji) })),
-                placeholder: `Select A ${ucwords(menu.key)} To Configure`,
+                placeholder: t("common.config.pick", menu.key),
                 type: ComponentTypes.STRING_SELECT,
             })
             .toJSON(),
@@ -95,25 +98,25 @@ export function optionPage<C>(menu: ConfigMenu<C>, id: number, config: C, user: 
     const option = menu.options[id]!;
     const current = option.get(config);
     const builder = new ComponentBuilder<MessageActionRow>(2)
-        .addInteractionButton({ customID: State.new(user.id, menu.command, "menu").with("page", Math.floor(id / PER_PAGE)).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Back", style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: State.new(user.id, menu.command, "menu").with("page", Math.floor(id / PER_PAGE)).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.back"), style: ButtonColors.BLURPLE })
         .addInteractionButton(exitButton(user.id));
     if (option.type === "boolean") {
         const pick = (value: number): string => State.new(user.id, menu.command, "pick").with(menu.key, id).with("value", value).encode();
         builder
-            .addInteractionButton({ customID: pick(1), disabled: current === true, emoji: ComponentBuilder.emojiToPartial(emojis.shared.greenTick, "custom"), label: option.yesNo ? "Yes" : "Enabled", style: ButtonColors.GREEN })
-            .addInteractionButton({ customID: pick(0), disabled: current === false, emoji: ComponentBuilder.emojiToPartial(emojis.shared.redTick, "custom"), label: option.yesNo ? "No" : "Disabled", style: ButtonColors.RED });
+            .addInteractionButton({ customID: pick(1), disabled: current === true, emoji: ComponentBuilder.emojiToPartial(emojis.shared.greenTick, "custom"), label: option.yesNo ? t("common.yes") : t("common.enabled"), style: ButtonColors.GREEN })
+            .addInteractionButton({ customID: pick(0), disabled: current === false, emoji: ComponentBuilder.emojiToPartial(emojis.shared.redTick, "custom"), label: option.yesNo ? t("common.no") : t("common.disabled"), style: ButtonColors.RED });
     } else {
         builder.addSelectMenu({
             customID: State.new(user.id, menu.command, "pick", 2).with(menu.key, id).encode(),
             maxValues: 1,
             minValues: 1,
             options: option.choices.map(choice => ({ label: choice.label, value: choice.value, emoji: choice.emoji ? ComponentBuilder.emojiToPartial(...choice.emoji) : undefined, default: choice.value === current })),
-            placeholder: "Select An Option",
+            placeholder: t("common.config.pickOption"),
             type: ComponentTypes.STRING_SELECT,
         });
     }
     return replaceContent({
-        embeds: makeEmbed(true, user).setTitle(`${menu.title}: ${option.name}`).setDescription(`Please select an option from below.\nCurrent Value: ${formatValue(option, current)}`).toJSON(true),
+        embeds: makeEmbed(true, user).setTitle(t("common.config.title", t(`commands.${menu.command}.title`), option.name)).setDescription(t("common.config.prompt", formatValue(option, current))).toJSON(true),
         components: builder.toJSON(),
     });
 }
@@ -121,18 +124,18 @@ export function optionPage<C>(menu: ConfigMenu<C>, id: number, config: C, user: 
 export async function setOption<C>(menu: ConfigMenu<C>, id: number, config: C, user: User, value: boolean | string): Promise<InteractionContent> {
     const option = menu.options[id]!;
     const back = new ComponentBuilder<MessageActionRow>(2)
-        .addInteractionButton({ customID: State.new(user.id, menu.command, "open").with(menu.key, id).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Back", style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: State.new(user.id, menu.command, "open").with(menu.key, id).encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.back"), style: ButtonColors.BLURPLE })
         .addInteractionButton(exitButton(user.id))
         .toJSON();
     if (option.get(config) === value) {
         return replaceContent({
-            embeds: makeEmbed(true, user).setTitle(`${menu.title}: ${option.name}`).setDescription(`**${option.name}** is already set to ${formatValue(option, value)}.`).setColor(Colors.red).toJSON(true),
+            embeds: makeEmbed(true, user).setTitle(t("common.config.title", t(`commands.${menu.command}.title`), option.name)).setDescription(t("common.config.already", option.name, formatValue(option, value))).setColor(Colors.red).toJSON(true),
             components: back,
         });
     }
     if (option.type === "boolean") await option.set(config, Boolean(value));
     else await option.set(config, String(value));
-    return replaceContent({ content: `**${option.name}** has been updated to ${formatValue(option, value)}.`, components: back });
+    return replaceContent({ content: t("common.config.updated", option.name, formatValue(option, value)), components: back });
 }
 
 export async function handleCommand<C>(menu: ConfigMenu<C>, interaction: CommandInteraction, config: C): Promise<void> {
@@ -192,14 +195,11 @@ export function menuComponent<C>(menu: ConfigMenu<C>, action: "configure" | "men
 export const Preferences: ConfigMenu<UserConfig> = {
     command: "preferences",
     key: "preference",
-    title: "User Preferences",
     get: async interaction => UserConfig.get(interaction.user.id),
     // file name order, which the buttons' ids use
     options: [
         {
-            name: "Default Yiff Type",
-            description: "The default yiff type for the `yiff` command. This overrides server settings.",
-            short: "The default yiff type for the `yiff` command.",
+            ...describe("preferences", "default-yiff-type"),
             emoji: [emojis.shared.yiff, "custom"],
             type: "choice",
             choices: YiffTypes.map(type => ({ label: ucwords(type), value: type })),
@@ -207,9 +207,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setDefaultYiffType(value as typeof YiffTypes[number]),
         },
         {
-            name: "Disable Marriage Requests",
-            description: "Disable people requesting to marry you. You can still send marriage requests.",
-            short: "Disable people requesting to marry you.",
+            ...describe("preferences", "disable-marriage-requests"),
             emoji: [emojis.default.pencil, "default"],
             type: "boolean",
             yesNo: true,
@@ -217,9 +215,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setPreference("DISABLE_MARRIAGE_REQUESTS", value),
         },
         {
-            name: "Disable Snipes",
-            description: "Disable sniping your edited/deleted messages. If you enable this, you cannot snipe others messages.",
-            short: "Disable sniping your edited/deleted messages.",
+            ...describe("preferences", "disable-snipes"),
             emoji: [emojis.default.pencil, "default"],
             type: "boolean",
             yesNo: true,
@@ -227,9 +223,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setPreference("DISABLE_SNIPES", value),
         },
         {
-            name: "Disable Vote DMs",
-            description: "Stop me from thanking you in your DMs when you vote for me.",
-            short: "Stop the thank you DMs when you vote.",
+            ...describe("preferences", "disable-vote-dms"),
             emoji: [emojis.default.pencil, "default"],
             type: "boolean",
             yesNo: true,
@@ -237,8 +231,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setPreference("DISABLE_VOTE_DMS", value),
         },
         {
-            name: "E621 No Flash",
-            description: "Hide flash posts in the e621 command",
+            ...describe("preferences", "e621-no-flash"),
             emoji: [emojis.shared.gif, "custom"],
             type: "boolean",
             yesNo: false,
@@ -246,8 +239,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setPreference("E621_NO_FLASH", value),
         },
         {
-            name: "E621 No Video",
-            description: "Hide video posts in the e621 command",
+            ...describe("preferences", "e621-no-video"),
             emoji: [emojis.shared.gif, "custom"],
             type: "boolean",
             yesNo: false,
@@ -255,9 +247,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setPreference("E621_NO_VIDEO", value),
         },
         {
-            name: "E621 Thumbnail Type",
-            description: "The thumbnail type for webm posts in the `e621` command. This overrides server settings.",
-            short: "The thumbnail type for e621 webm posts.",
+            ...describe("preferences", "e621-thumbnail-type"),
             emoji: [emojis.shared.thumbnail, "custom"],
             type: "choice",
             choices: E621ThumbnailTypes.map(type => ({ label: ucwords(type), value: type, emoji: type === "image" ? [emojis.shared.thumbnail, "custom"] : [emojis.default.x, "default"] })),
@@ -265,9 +255,7 @@ export const Preferences: ConfigMenu<UserConfig> = {
             set: async (config, value) => config.setE621ThumbnailType(value as typeof E621ThumbnailTypes[number]),
         },
         {
-            name: "Ephemeral",
-            description: "Make most command responses sent to you ephemeral (only visible to you).",
-            short: "Make most command responses sent to you ephemeral.",
+            ...describe("preferences", "ephemeral"),
             emoji: [emojis.preferences.ephemeral, "custom"],
             type: "boolean",
             yesNo: false,
@@ -280,13 +268,10 @@ export const Preferences: ConfigMenu<UserConfig> = {
 export const Settings: ConfigMenu<GuildConfig> = {
     command: "settings",
     key: "setting",
-    title: "Server Settings",
     get: async interaction => GuildConfig.get(interaction.guildID!),
     options: [
         {
-            name: "Auto Link Sourcing",
-            description: "if linked images should be auto sourced (includes non prefixed messages)",
-            short: "if linked images should be auto sourced",
+            ...describe("settings", "auto-link-sourcing"),
             emoji: [emojis.default.tada, "default"],
             type: "boolean",
             yesNo: false,
@@ -294,8 +279,7 @@ export const Settings: ConfigMenu<GuildConfig> = {
             set: async (config, value) => config.setSetting("AUTO_SOURCING", value),
         },
         {
-            name: "Command Images",
-            description: "if we should display images on some `fun` commands",
+            ...describe("settings", "command-images"),
             emoji: [emojis.shared.thumbnail, "custom"],
             type: "boolean",
             yesNo: false,
@@ -303,8 +287,7 @@ export const Settings: ConfigMenu<GuildConfig> = {
             set: async (config, value) => config.setSetting("COMMAND_IMAGES", value),
         },
         {
-            name: "Disable Snipes",
-            description: "if snipe/editsnipe should be disabled",
+            ...describe("settings", "disable-snipes"),
             emoji: [emojis.default.pencil, "default"],
             type: "boolean",
             yesNo: true,
@@ -312,9 +295,7 @@ export const Settings: ConfigMenu<GuildConfig> = {
             set: async (config, value) => config.setSetting("SNIPE_DISABLED", value),
         },
         {
-            name: "DM Blame",
-            description: "if who performed the action should be said in punishment dms",
-            short: "if who performed the action should be said in dms",
+            ...describe("settings", "dm-blame"),
             emoji: [emojis.default.tada, "default"],
             type: "boolean",
             yesNo: false,
@@ -322,8 +303,7 @@ export const Settings: ConfigMenu<GuildConfig> = {
             set: async (config, value) => config.setSetting("DM_BLAME", value),
         },
         {
-            name: "Level Up Announcements",
-            description: "if level ups should be announced (in channel)",
+            ...describe("settings", "level-up-announcements"),
             emoji: [emojis.default.tada, "default"],
             type: "boolean",
             yesNo: true,

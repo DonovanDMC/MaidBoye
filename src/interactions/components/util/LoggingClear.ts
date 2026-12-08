@@ -1,4 +1,5 @@
 import LogEvent from "../../../db/Models/LogEvent.ts";
+import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
@@ -10,11 +11,11 @@ export default defineComponent<ValidLocation.GUILD, { channel: string | null }>(
     location: ValidLocation.GUILD,
     async handle(interaction, { channel }) {
         if (!interaction.member.permissions.has("MANAGE_GUILD")) {
-            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            await interaction.editParent(replaceContent({ content: t("common.needPermission", PermissionsByName.MANAGE_GUILD) }));
             return;
         }
         const entries = (await LogEvent.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);
         for (const entry of entries) await entry.delete();
-        await interaction.editParent(replaceContent({ content: `Removed ${entries.length} logging entries${channel ? ` for <#${channel}>` : ""}.` }));
+        await interaction.editParent(replaceContent({ content: t("commands.logging.cleared", entries.length, channel) }));
     },
 });

@@ -13,6 +13,7 @@ import Config from "../config/Config.ts";
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Redis from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import Command, { inGuild, type AckResult, type AnyCommand, type AutocompleteInteraction, type CommandInteraction, type ComponentInteraction, type ModalSubmitInteraction, ValidLocation } from "../util/cmd/Command.ts";
 import CommandHandler from "../util/cmd/CommandHandler.ts";
@@ -44,7 +45,7 @@ function where(interaction: Interaction): Array<string> {
 
 async function reportError(client: MaidBoye, interaction: Exclude<Interaction, AutocompleteInteraction>, err: unknown, type: ErrorSource, context: Array<string>): Promise<void> {
     const code = await handleError(client, err, type, [...where(interaction), ...context].join("\n"));
-    await interaction.reply(ephemeral(`H-hey! Something went wrong while executing that command..\nYou can try again, or report it to one of my developers.\n\nCode: \`${code}\`\nSupport Server: <${Links.discord}>`))
+    await interaction.reply(ephemeral(t("common.checks.error", code, Links.discord)))
         .catch((replyErr: unknown) => { log.error("Failed to reply with the error code:", replyErr); });
 }
 
@@ -58,14 +59,14 @@ function stringifyArguments(interaction: CommandInteraction): string | null {
 async function checkRestrictions(cmd: AnyCommand, interaction: CommandInteraction): Promise<boolean> {
     if (cmd.restrictions.includes("beta") && !Config.development) {
         track("FAILED_RESTRICTION", "beta");
-        await interaction.reply(ephemeral("This command can only be used in development mode."));
+        await interaction.reply(ephemeral(t("common.checks.development")));
         return false;
     }
     if (cmd.restrictions.includes("nsfw")) {
         const nsfw = !inGuild(interaction) || ("nsfw" in interaction.channel && interaction.channel.nsfw);
         if (!nsfw) {
             track("FAILED_RESTRICTION", "nsfw");
-            await interaction.reply(ephemeral("H-hey! Careful there, this command must be ran in an nsfw channel.."));
+            await interaction.reply(ephemeral(t("common.checks.nsfw")));
             return false;
         }
     }
@@ -79,13 +80,13 @@ async function checkPermissions(client: MaidBoye, cmd: AnyCommand, interaction: 
 
     const user = missing(cmd.userPermissions, perm => interaction.member.permissions.has(perm));
     if (user.length !== 0) {
-        await interaction.reply(ephemeral(`H-hey! You're missing some permissions needed to use that..\n${user.join("\n")}`));
+        await interaction.reply(ephemeral(t("common.checks.userPermissions", user.join("\n"))));
         return false;
     }
     const appPermissions = interaction.appPermissions;
     const bot = missing(cmd.botPermissions, perm => appPermissions.has(perm));
     if (bot.length !== 0) {
-        await interaction.reply(ephemeral(`H-hey! I'm missing some permissions needed to use that..\n${bot.join("\n")}`));
+        await interaction.reply(ephemeral(t("common.checks.botPermissions", bot.join("\n"))));
         return false;
     }
     return true;
@@ -97,7 +98,7 @@ async function checkCooldown(cmd: AnyCommand, interaction: CommandInteraction): 
     const key = `cooldown:${interaction.data.type}:${cmd.name}:${interaction.user.id}`;
     if (await Redis.set(key, "", "PX", String(cmd.cooldown), "NX") !== null) return true;
     const left = await Redis.pttl(key);
-    await interaction.reply(ephemeral(`H-hey! You're using that too fast.. You can use it again <t:${Math.ceil((Date.now() + Math.max(left, 0)) / 1000)}:R>.`));
+    await interaction.reply(ephemeral(t("common.checks.cooldown", `<t:${Math.ceil((Date.now() + Math.max(left, 0)) / 1000)}:R>`)));
     return false;
 }
 
@@ -134,7 +135,7 @@ async function runCommand(client: MaidBoye, interaction: CommandInteraction): Pr
     getLogger("CommandHandler").info(`${typeName} command "${interaction.data.name}" ran by ${interaction.user.tag} (${interaction.user.id})${type === ApplicationCommandTypes.CHAT_INPUT ? ` with ${args === null ? "no arguments" : `the arguments "${args}"`}` : ""}`);
     const cmd = CommandHandler.getCommand(type, interaction.data.name);
     if (cmd === null) {
-        await interaction.reply(ephemeral("We couldn't figure out how to execute that command."));
+        await interaction.reply(ephemeral(t("common.checks.unknown")));
         return;
     }
     if (!await checkRestrictions(cmd, interaction) || !await checkPermissions(client, cmd, interaction) || !await checkCooldown(cmd, interaction)) return;
@@ -157,13 +158,13 @@ async function runCommand(client: MaidBoye, interaction: CommandInteraction): Pr
 
 async function checkOwner(interaction: ComponentInteraction | ModalSubmitInteraction, user: string | null): Promise<boolean> {
     if (user === null || user === interaction.user.id) return true;
-    await interaction.reply(ephemeral("H-hey! Run the command yourself if you want to control it.."));
+    await interaction.reply(ephemeral(t("common.checks.notYours")));
     return false;
 }
 
 async function checkLocation(interaction: ComponentInteraction | ModalSubmitInteraction, location: ValidLocation): Promise<boolean> {
     if (location === ValidLocation.BOTH || (location === ValidLocation.GUILD) === inGuild(interaction)) return true;
-    await interaction.reply(ephemeral(`H-hey! This can only be used ${location === ValidLocation.GUILD ? "in a server" : "in my DMs"}..`));
+    await interaction.reply(ephemeral(t("common.checks.location", location === ValidLocation.GUILD)));
     return false;
 }
 
@@ -209,7 +210,7 @@ async function runAutocomplete(client: MaidBoye, interaction: AutocompleteIntera
     await handler.handle.call(client, interaction, focused).catch(async (err: unknown) => {
         if (err instanceof DiscordRESTError && err.code === (JSONErrorCodes.UNKNOWN_INTERACTION as number)) return;
         const code = await handleError(client, err, "autocomplete", [...where(interaction), `Command: **${interaction.data.name}**`, `Focused: **${focused.name}**`, `Value: **${String(focused.value)}**`].join("\n"));
-        await interaction.result([{ name: `An error occurred. Code: ${code}`, value: "invalid" }]).catch(() => null);
+        await interaction.result([{ name: t("common.checks.autocompleteError", code), value: "invalid" }]).catch(() => null);
     });
 }
 

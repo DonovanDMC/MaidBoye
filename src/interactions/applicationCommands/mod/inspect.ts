@@ -4,13 +4,14 @@ import { ApplicationCommandOptionTypes, type InteractionContent, type Member, ty
 import ModLog, { ModLogType } from "../../../db/Models/ModLog.ts";
 import Strike from "../../../db/Models/Strike.ts";
 import Warning from "../../../db/Models/Warning.ts";
+import { t } from "../../../i18n/index.ts";
 import Command, { MessageCommand, UserCommand, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { plural, truncateWords } from "../../../util/Strings.ts";
+import { truncateWords } from "../../../util/Strings.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -34,9 +35,9 @@ async function blameText(client: MaidBoye, id: string | null): Promise<string> {
 
 function pageButtons(viewer: string, target: string, section: Section, page: number, pages: number): Array<MessageActionRow> {
     return new ComponentBuilder<MessageActionRow>()
-        .addInteractionButton({ customID: nav(viewer, target, section, page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Previous Page", style: ButtonColors.BLURPLE })
-        .addInteractionButton({ customID: nav(viewer, target, "menu"), emoji: ComponentBuilder.emojiToPartial(emojis.default.home, "default"), label: "Home", style: ButtonColors.BLURPLE })
-        .addInteractionButton({ customID: nav(viewer, target, section, page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: "Next Page", style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: nav(viewer, target, section, page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.previous"), style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: nav(viewer, target, "menu"), emoji: ComponentBuilder.emojiToPartial(emojis.default.home, "default"), label: t("commands.inspect.home"), style: ButtonColors.BLURPLE })
+        .addInteractionButton({ customID: nav(viewer, target, section, page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: t("common.buttons.next"), style: ButtonColors.BLURPLE })
         .toJSON();
 }
 
@@ -46,21 +47,20 @@ export async function inspectSection(client: MaidBoye, viewer: Member, user: Use
     switch (section) {
         case "menu": {
             const [strikes, warnings, entries] = await Promise.all([Strike.getForUser(guild, user.id, "DESC"), Warning.getForUser(guild, user.id, "DESC"), moderationEntries(guild, user.id)]);
-            const recent = (date: Date | undefined): string => date === undefined ? "**Never**" : discordTime(date, "R");
+            const recent = (date: Date | undefined): string => date === undefined ? t("commands.inspect.never") : discordTime(date, "R");
             return replaceContent({
-                embeds: embed.setTitle(`Inspection: ${user.tag}`).setDescription([
-                    `Total Strikes: **${strikes.reduce((a, b) => a + b.amount, 0)}**`,
-                    `Total Moderation Entries: **${entries.length}**`,
-                    `Total Warnings: **${warnings.length}**`,
-                    "",
-                    `Most Recent Strike: ${recent(strikes[0]?.createdAt)}`,
-                    `Most Recent Moderation Entry: ${recent(entries[0]?.createdAt)}`,
-                    `Most Recent Warning: ${recent(warnings[0]?.createdAt)}`,
-                ].join("\n")).toJSON(true),
+                embeds: embed.setTitle(t("commands.inspect.menuTitle", user.tag)).setDescription(t("commands.inspect.menu",
+                    strikes.reduce((a, b) => a + b.amount, 0),
+                    entries.length,
+                    warnings.length,
+                    recent(strikes[0]?.createdAt),
+                    recent(entries[0]?.createdAt),
+                    recent(warnings[0]?.createdAt),
+                )).toJSON(true),
                 components: new ComponentBuilder<MessageActionRow>()
-                    .addInteractionButton({ customID: nav(viewer.id, user.id, "strikes", 1), label: "Strike History", style: ButtonColors.BLURPLE })
-                    .addInteractionButton({ customID: nav(viewer.id, user.id, "mod", 1), label: "Moderation History", style: ButtonColors.BLURPLE })
-                    .addInteractionButton({ customID: nav(viewer.id, user.id, "warnings", 1), label: "Warning History", style: ButtonColors.BLURPLE })
+                    .addInteractionButton({ customID: nav(viewer.id, user.id, "strikes", 1), label: t("commands.inspect.sections.strikes"), style: ButtonColors.BLURPLE })
+                    .addInteractionButton({ customID: nav(viewer.id, user.id, "mod", 1), label: t("commands.inspect.sections.mod"), style: ButtonColors.BLURPLE })
+                    .addInteractionButton({ customID: nav(viewer.id, user.id, "warnings", 1), label: t("commands.inspect.sections.warnings"), style: ButtonColors.BLURPLE })
                     .toJSON(),
             });
         }
@@ -68,9 +68,9 @@ export async function inspectSection(client: MaidBoye, viewer: Member, user: Use
             const strikes = await Strike.getForUser(guild, user.id, "DESC");
             const pages = Math.max(1, Math.ceil(strikes.length / PER_PAGE));
             page = Math.min(Math.max(page, 1), pages);
-            const lines = strikes.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(entry => `**${entry.amount}** ${plural("Strike", entry.amount)} [type: **${entry.typeName.toLowerCase()}**] added by ${entry.blameID === null ? "**Unknown**" : `<@${entry.blameID}>`} on ${discordTime(entry.createdAt, "f")}`);
+            const lines = strikes.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(entry => t("commands.inspect.strikeLine", entry.amount, entry.typeName.toLowerCase(), entry.blameID === null ? t("commands.inspect.unknown") : `<@${entry.blameID}>`, discordTime(entry.createdAt, "f")));
             return replaceContent({
-                embeds: embed.setTitle(`Strike History: ${user.tag}`).setDescription(lines.length === 0 ? "This user has no strike history." : lines.join("\n")).setFooter(strikes.length === 0 ? "UwU" : `UwU | Page ${page}/${pages}`).toJSON(true),
+                embeds: embed.setTitle(t("commands.inspect.strikesTitle", user.tag)).setDescription(lines.length === 0 ? t("commands.inspect.noStrikes") : lines.join("\n")).setFooter(strikes.length === 0 ? "UwU" : t("commands.inspect.footer", page, pages)).toJSON(true),
                 components: pageButtons(viewer.id, user.id, section, page, pages),
             });
         }
@@ -78,15 +78,15 @@ export async function inspectSection(client: MaidBoye, viewer: Member, user: Use
             const entries = await moderationEntries(guild, user.id);
             const pages = Math.max(1, Math.ceil(entries.length / PER_PAGE));
             page = Math.min(Math.max(page, 1), pages);
-            const lines = await Promise.all(entries.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(async entry => [
-                `Case: **#${entry.caseID}**`,
-                `Type: **${entry.typeName}**`,
-                `Blame: ${await blameText(client, entry.blameID)}`,
-                `Reason: ${entry.shouldShowReasonFor(viewer) ? truncateWords(entry.reason ?? "None Provided", 100) : "**[HIDDEN]**"}`,
-                `Date Created: ${discordTime(entry.createdAt, "f")}`,
-            ].join("\n")));
+            const lines = await Promise.all(entries.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(async entry => t("commands.inspect.entry",
+                entry.caseID,
+                entry.typeName,
+                await blameText(client, entry.blameID),
+                entry.shouldShowReasonFor(viewer) ? truncateWords(entry.reason ?? t("common.noReason"), 100) : t("moderation.hidden"),
+                discordTime(entry.createdAt, "f"),
+            )));
             return replaceContent({
-                embeds: embed.setTitle(`Moderation History: ${user.tag}`).setDescription(lines.length === 0 ? "This user has no moderation history." : lines.join("\n\n")).setFooter(entries.length === 0 ? "UwU" : `UwU | Page ${page}/${pages}`).toJSON(true),
+                embeds: embed.setTitle(t("commands.inspect.modTitle", user.tag)).setDescription(lines.length === 0 ? t("commands.inspect.noMod") : lines.join("\n\n")).setFooter(entries.length === 0 ? "UwU" : t("commands.inspect.footer", page, pages)).toJSON(true),
                 components: pageButtons(viewer.id, user.id, section, page, pages),
             });
         }
@@ -95,14 +95,14 @@ export async function inspectSection(client: MaidBoye, viewer: Member, user: Use
             const pages = Math.max(1, Math.ceil(warnings.length / PER_PAGE));
             page = Math.min(Math.max(page, 1), pages);
             const start = (page - 1) * PER_PAGE;
-            const lines = await Promise.all(warnings.slice(start, start + PER_PAGE).map(async (warning, i) => [
-                `**#${warning.warningID}**`,
-                `Blame: ${await blameText(client, warning.blameID)}`,
-                `Reason: ${logs[start + i]!.shouldShowReasonFor(viewer) ? truncateWords(warning.reason, 100) : "**[HIDDEN]**"}`,
-                `Date Created: ${discordTime(warning.createdAt, "f")}`,
-            ].join("\n")));
+            const lines = await Promise.all(warnings.slice(start, start + PER_PAGE).map(async (warning, i) => t("commands.inspect.warning",
+                warning.warningID,
+                await blameText(client, warning.blameID),
+                logs[start + i]!.shouldShowReasonFor(viewer) ? truncateWords(warning.reason, 100) : t("moderation.hidden"),
+                discordTime(warning.createdAt, "f"),
+            )));
             return replaceContent({
-                embeds: embed.setTitle(`Warning History: ${user.tag}`).setDescription(lines.length === 0 ? "This user has no warning history." : lines.join("\n\n")).setFooter(warnings.length === 0 ? "UwU" : `UwU | Page ${page}/${pages}`).toJSON(true),
+                embeds: embed.setTitle(t("commands.inspect.warningsTitle", user.tag)).setDescription(lines.length === 0 ? t("commands.inspect.noWarnings") : lines.join("\n\n")).setFooter(warnings.length === 0 ? "UwU" : t("commands.inspect.footer", page, pages)).toJSON(true),
                 components: pageButtons(viewer.id, user.id, section, page, pages),
             });
         }
@@ -110,13 +110,12 @@ export async function inspectSection(client: MaidBoye, viewer: Member, user: Use
 }
 
 export default new Command(import.meta.url, "inspect")
-    .setDescription("Get the moderation info of a user.")
     .setPermissions("user", "KICK_MEMBERS")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "member").setDescription("The user to inspect.").setRequired())
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "section").setDescription("The section to open.").setChoices([
-        { name: "Strike History", value: "strikes" },
-        { name: "Moderation History", value: "mod" },
-        { name: "Warning History", value: "warnings" },
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "member").setRequired())
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "section").setChoices([
+        { name: t("commands.inspect.sections.strikes"), value: "strikes" },
+        { name: t("commands.inspect.sections.mod"), value: "mod" },
+        { name: t("commands.inspect.sections.warnings"), value: "warnings" },
     ]))
     .setAck("ephemeral")
     .setValidLocation(ValidLocation.GUILD)
@@ -128,7 +127,7 @@ export default new Command(import.meta.url, "inspect")
         await interaction.reply(await inspectSection(this, interaction.member, user, section));
     });
 
-export const userCommand = new UserCommand(import.meta.url, "Inspect User")
+export const userCommand = new UserCommand(import.meta.url, t("commands.inspect.userCommand"))
     .setPermissions("user", "KICK_MEMBERS")
     .setValidLocation(ValidLocation.GUILD)
     .setAck("ephemeral")
@@ -136,7 +135,7 @@ export const userCommand = new UserCommand(import.meta.url, "Inspect User")
         await interaction.reply(await inspectSection(this, interaction.member, interaction.data.target as User, "menu"));
     });
 
-export const messageCommand = new MessageCommand(import.meta.url, "Inspect Author")
+export const messageCommand = new MessageCommand(import.meta.url, t("commands.inspect.messageCommand"))
     .setPermissions("user", "KICK_MEMBERS")
     .setValidLocation(ValidLocation.GUILD)
     .setAck("ephemeral")

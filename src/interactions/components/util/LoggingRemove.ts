@@ -1,4 +1,5 @@
 import LogEvent from "../../../db/Models/LogEvent.ts";
+import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
@@ -11,15 +12,15 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
     location: ValidLocation.GUILD,
     async handle(interaction, { entry: id }) {
         if (!interaction.member.permissions.has("MANAGE_GUILD")) {
-            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            await interaction.editParent(replaceContent({ content: t("common.needPermission", PermissionsByName.MANAGE_GUILD) }));
             return;
         }
         const entry = await LogEvent.getForGuild(interaction.guildID, id);
         if (entry === null) {
-            await interaction.editParent(replaceContent({ content: "H-hey! That entry doesn't exist anymore.." }));
+            await interaction.editParent(replaceContent({ content: t("commands.logging.gone") }));
             return;
         }
         await entry.delete();
-        await interaction.editParent(replaceContent({ content: `Removed logging of **${eventName(entry.event)}** in <#${entry.channelID}>.` }));
+        await interaction.editParent(replaceContent({ content: t("commands.logging.removed", eventName(entry.event), entry.channelID) }));
     },
 });

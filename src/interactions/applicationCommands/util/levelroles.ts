@@ -1,6 +1,7 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -20,27 +21,26 @@ export async function getPage(this: MaidBoye, interaction: CommandInteraction<Va
     const nav = (to: number): string => State.new(interaction.user.id, "levelroles", "nav").with("page", to).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setTitle("Level Roles List")
-            .setDescription(roles.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(([role, level]) => `<@&${role}> - **level ${level}**`).join("\n") || "This server has no leveling roles.")
-            .setFooter(`Page ${page}/${pages} | UwU`)
+            .setTitle(t("commands.levelroles.title"))
+            .setDescription(roles.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(([role, level]) => t("commands.levelroles.line", role, level)).join("\n") || t("commands.levelroles.empty"))
+            .setFooter(t("common.page", page, pages))
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Previous Page", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: State.exit(interaction.user.id), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: "Exit", style: ButtonColors.RED })
-            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: "Next Page", style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.previous"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.exit(interaction.user.id), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: t("common.buttons.exit"), style: ButtonColors.RED })
+            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: t("common.buttons.next"), style: ButtonColors.BLURPLE })
             .toJSON(),
     };
 }
 
 export default new Command(import.meta.url, "levelroles")
-    .setDescription("Manage this servers level up roles")
     .setPermissions("user", "MANAGE_ROLES")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "add").setDescription("Add a leveling role")
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.ROLE, "role").setDescription("The role users gain when the reach the specified level").setRequired())
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "level").setDescription("The level at which users gain the specified role").setMinMax(1, 5000).setRequired()))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "remove").setDescription("Remove a leveling role")
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.ROLE, "role").setDescription("The role to remove").setRequired()))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list").setDescription("List the leveling roles"))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "add")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.ROLE, "role").setRequired())
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "level").setMinMax(1, 5000).setRequired()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "remove")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.ROLE, "role").setRequired()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list"))
     .setOptionsParser(interaction => ({
         sub: interaction.data.options.getSubCommand<["add" | "list" | "remove"]>(true)[0],
         role: interaction.data.options.getRole("role") ?? null,
@@ -54,30 +54,30 @@ export default new Command(import.meta.url, "levelroles")
             case "add": {
                 if (role === null) return;
                 if (gConfig.levelingRoles.length >= MAX_ROLES) {
-                    await interaction.reply({ content: "H-hey! This server already has the maximum amount of leveling roles.." });
+                    await interaction.reply({ content: t("commands.levelroles.tooMany") });
                     return;
                 }
                 const current = gConfig.levelingRolesRoleMap[role.id];
                 if (current !== undefined) {
-                    await interaction.reply({ content: current === level ? "H-hey! That role has already been added for that level.." : `H-hey! That role has already been added to the level **${current}**..` });
+                    await interaction.reply({ content: current === level ? t("commands.levelroles.alreadySame") : t("commands.levelroles.alreadyOther", current) });
                     return;
                 }
                 if (unassignable(role)) {
-                    await interaction.reply({ content: "H-hey! That role can't be given to anyone.." });
+                    await interaction.reply({ content: t("commands.levelroles.unassignable") });
                     return;
                 }
                 if (!aboveRole(interaction.member, role)) {
-                    await interaction.reply({ content: "H-hey! You have to chose a role that's lower than your top role.." });
+                    await interaction.reply({ content: t("commands.levelroles.aboveYou") });
                     return;
                 }
                 if (!aboveRole(interaction.guild.clientMember, role)) {
-                    await interaction.reply({ content: "H-hey! I have to chose a role that's lower than my top role.." });
+                    await interaction.reply({ content: t("commands.levelroles.aboveMe") });
                     return;
                 }
                 await gConfig.addLevelingRole(role.id, level);
                 await interaction.reply({
                     allowedMentions: { roles: false },
-                    content: `Members will now gain the role <@&${role.id}> when they reach the level **${level}**\n(if they are already at this level or higher, they will get it the next time they level up)`,
+                    content: t("commands.levelroles.added", role.id, level),
                 });
                 return;
             }
@@ -85,16 +85,16 @@ export default new Command(import.meta.url, "levelroles")
                 if (role === null) return;
                 const current = gConfig.levelingRolesRoleMap[role.id];
                 if (current === undefined) {
-                    await interaction.reply({ content: gConfig.levelingRoles.length === 0 ? "H-hey! This server has no leveling roles.." : "H-hey! That role hasn't been added to any level.." });
+                    await interaction.reply({ content: gConfig.levelingRoles.length === 0 ? t("commands.levelroles.empty") : t("commands.levelroles.notAdded") });
                     return;
                 }
                 await gConfig.removeLevelingRole(role.id);
-                await interaction.reply({ allowedMentions: { roles: false }, content: `Removed <@&${role.id}> from the level **${current}**` });
+                await interaction.reply({ allowedMentions: { roles: false }, content: t("commands.levelroles.removed", role.id, current) });
                 return;
             }
             case "list": {
                 if (gConfig.levelingRoles.length === 0) {
-                    await interaction.reply({ content: "H-hey! This server has no leveling roles.." });
+                    await interaction.reply({ content: t("commands.levelroles.empty") });
                     return;
                 }
                 await interaction.reply(await getPage.call(this, interaction, gConfig, 1));

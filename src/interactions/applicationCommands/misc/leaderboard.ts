@@ -1,6 +1,7 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -16,34 +17,33 @@ export async function getPage(this: MaidBoye, interaction: CommandInteraction<Va
     const start = now();
     const { values, total } = await getLeaderboard(type === "global" ? null : interaction.guildID, page);
     const pages = Math.ceil(total / Leaderboard.perPage);
-    if (total === 0) return { content: "There are no users in the leaderboard." };
-    if (values.length === 0) return { content: `H-hey! There's only **${pages}** page${pages === 1 ? "" : "s"}..` };
+    if (total === 0) return { content: t("commands.leaderboard.empty") };
+    if (values.length === 0) return { content: t("common.onlyPages", pages) };
     const lines = await Promise.all(values.map(async (entry, i) => {
         const user = await this.getUser(entry.user);
-        return `${((page - 1) * Leaderboard.perPage) + i + 1}.) **${user === null ? `[${entry.user}:${entry.guild}]` : user.tag}** - Level **${entry.xp.level}** (${entry.xp.leftover}/${entry.xp.leftover + entry.xp.needed})`;
+        return t("commands.leaderboard.line", ((page - 1) * Leaderboard.perPage) + i + 1, user === null ? `[${entry.user}:${entry.guild}]` : user.tag, entry.xp.level, entry.xp.leftover, entry.xp.leftover + entry.xp.needed);
     }));
     const nav = (to: number): string => State.new(interaction.user.id, "leaderboard", "nav").with("page", to).with("type", type).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setTitle(`${type === "global" ? "Global" : "Server"} Leaderboard`)
+            .setTitle(t("commands.leaderboard.title", type === "global"))
             .setDescription(lines.join("\n"))
-            .setFooter(`Page ${page} of ${pages.toLocaleString()} | Generated In ${elapsed(start)}`, Icons.bot)
+            .setFooter(t("commands.leaderboard.footer", t("common.page", page, pages), elapsed(start)), Icons.bot)
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>(2)
-            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Previous Page", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: "Next Page", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: State.exit(interaction.user.id), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: "Exit", style: ButtonColors.RED })
+            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.previous"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: t("common.buttons.next"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.exit(interaction.user.id), emoji: ComponentBuilder.emojiToPartial(emojis.default.x, "default"), label: t("common.buttons.exit"), style: ButtonColors.RED })
             .toJSON(),
     };
 }
 
-const pageOption = (): CommandOption => new Command.Option(ApplicationCommandOptionTypes.NUMBER, "page").setDescription("The page of the leaderboard to view");
+const pageOption = (): CommandOption => new Command.Option(ApplicationCommandOptionTypes.NUMBER, "page");
 type CommandOption = InstanceType<typeof Command.Option>;
 
 export default new Command(import.meta.url, "leaderboard")
-    .setDescription("Get the top ranked users")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "global").setDescription("Get the global leaderboard").addOption(pageOption()))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "server").setDescription("Get the server leaderboard").addOption(pageOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "global").addOption(pageOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "server").addOption(pageOption()))
     .setOptionsParser(interaction => ({
         type: interaction.data.options.getSubCommand<[LeaderboardType]>(true)[0],
         // a number option, so it could be 2.5 or -1

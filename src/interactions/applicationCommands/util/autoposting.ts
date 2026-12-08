@@ -7,11 +7,12 @@ import AutoPostingEntry, {
     AutoPostingCategoryChoices,
     AutoPostingNSFW,
     AutoPostingStatus,
-    AutoPostingStatusNames,
+    autoPostingStatusName,
     type AutoPostingTime,
     AutoPostingTypes,
     ValidAutoPostingTimes,
 } from "../../../db/Models/AutoPostingEntry.ts";
+import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.ts";
 import { Colors, Links } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -39,9 +40,9 @@ export async function getEntry(guild: string, id: string): Promise<AutoPostingEn
 
 export function addCheckMessage(check: AddCheck, type: number, channel: string): string {
     switch (check) {
-        case "MAX_ENABLED": return `H-hey! This server already has the maximum amount of enabled autoposting entries (${AutoPostingEntry.MAX_ENABLED}).. Remove or disable some to add more.`;
-        case "MAX_PER_TYPE": return `H-hey! This server already has the maximum amount of autoposting for **${typeName(type)}** enabled.. Remove some to add more.`;
-        case "CHANNEL_ALREADY_ENABLED": return `H-hey! This server already has autoposting for **${typeName(type)}** enabled in <#${channel}>..`;
+        case "MAX_ENABLED": return t("commands.autoposting.maxEnabled", AutoPostingEntry.MAX_ENABLED);
+        case "MAX_PER_TYPE": return t("commands.autoposting.maxPerType", typeName(type));
+        case "CHANNEL_ALREADY_ENABLED": return t("commands.autoposting.channelEnabled", typeName(type), channel);
     }
 }
 
@@ -49,26 +50,26 @@ export async function enableError(client: MaidBoye, entry: AutoPostingEntry): Pr
     const check = await entry.canEnable(client);
     switch (check) {
         case true: return null;
-        case "ALREADY_ENABLED": return "H-hey! That entry is already enabled..";
-        case "WEBHOOK_DELETED": return "That entry was disabled due to the webhook being deleted. It cannot be enabled, please remove it and re-add it.";
-        case "NSFW_CHECK_FAILED": return `H-hey! Autoposting of **${entry.typeName}** must be done in an nsfw channel. Please make <#${entry.channelID}> nsfw and try again.`;
+        case "ALREADY_ENABLED": return t("commands.autoposting.alreadyEnabled");
+        case "WEBHOOK_DELETED": return t("commands.autoposting.webhookDeleted");
+        case "NSFW_CHECK_FAILED": return t("commands.autoposting.needsNSFW", entry.typeName, entry.channelID);
         default: return addCheckMessage(check, entry.type, entry.channelID);
     }
 }
 
-export const describeEntry = (entry: AutoPostingEntry): string => `**${entry.typeName}** every **${entry.time} Minutes** in <#${entry.channelID}>`;
+export const describeEntry = (entry: AutoPostingEntry): string => t("commands.autoposting.entry", entry.typeName, entry.time, entry.channelID);
 
 export const enableAutoposting: AfterWebhook = async function (interaction, channel, webhook: Webhook, extra) {
     const type = parseType(AutoPostingTypes[Number(extra.type)] ?? "");
     const time = Number(extra.time);
-    if (type === undefined || !ValidAutoPostingTimes.includes(time)) return { content: "H-hey! That isn't a valid autoposting type..", components: [] };
+    if (type === undefined || !ValidAutoPostingTimes.includes(time)) return { content: t("commands.autoposting.badType"), components: [] };
     const check = await AutoPostingEntry.canAdd(type, interaction.guildID, channel);
     if (check !== true) return { content: addCheckMessage(check, type, channel), components: [] };
     await AutoPostingEntry.create({ type, time: time as AutoPostingTime, channel_id: channel, webhook_id: webhook.id, webhook_token: webhook.token!, guild_id: interaction.guildID });
-    const embed = makeEmbed(true).setTitle("AutoPosting Enabled").setDescription(`Autoposting of **${typeName(type)}** has been enabled every **${time} Minutes** in this channel by ${interaction.user.mention}.`);
+    const embed = makeEmbed(true).setTitle(t("commands.autoposting.enabledTitle")).setDescription(t("commands.autoposting.enabledBody", typeName(type), time, interaction.user.mention));
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);
-    return { content: `Autoposting of **${typeName(type)}** has been enabled every **${time} Minutes** in <#${channel}> via **${webhook.name ?? webhook.id}**.`, components: [] };
+    return { content: t("commands.autoposting.enabled", typeName(type), time, channel, webhook.name ?? webhook.id), components: [] };
 };
 
 export async function getPage(interaction: CommandInteraction<ValidLocation.GUILD> | ComponentInteraction<ValidLocation.GUILD>, channel: string | null, page: number): Promise<InteractionContent> {
@@ -78,14 +79,14 @@ export async function getPage(interaction: CommandInteraction<ValidLocation.GUIL
     const nav = (dir: -1 | 1): string => State.new(interaction.user.id, "autoposting", "nav").with("channel", channel).with("page", page).with("dir", dir).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setDescription(entries.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(entry => `${describeEntry(entry)} (Status: **${AutoPostingStatusNames[entry.status]}**)`).join("\n") || "There aren't any entries to list.")
+            .setDescription(entries.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(entry => t("commands.autoposting.status", describeEntry(entry), autoPostingStatusName(entry.status))).join("\n") || t("commands.autoposting.empty"))
             .setColor(Colors.gold)
-            .setFooter(`Page ${page}/${pages}`)
+            .setFooter(t("common.page", page, pages))
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: nav(-1), disabled: page <= 1, label: "Previous Page", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: State.exit(interaction.user.id), label: "Exit", style: ButtonColors.RED })
-            .addInteractionButton({ customID: nav(1), disabled: page >= pages, label: "Next Page", style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: nav(-1), disabled: page <= 1, label: t("common.buttons.previous"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.exit(interaction.user.id), label: t("common.buttons.exit"), style: ButtonColors.RED })
+            .addInteractionButton({ customID: nav(1), disabled: page >= pages, label: t("common.buttons.next"), style: ButtonColors.BLURPLE })
             .toJSON(),
     };
 }
@@ -94,33 +95,32 @@ function confirm(user: string, action: string, entry: string, content: string): 
     return {
         content,
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: State.new(user, "autoposting", action).with("entry", entry).encode(), label: "Yes", style: ButtonColors.GREEN })
-            .addInteractionButton({ customID: State.cancel(user), label: "No", style: ButtonColors.RED })
+            .addInteractionButton({ customID: State.new(user, "autoposting", action).with("entry", entry).encode(), label: t("common.buttons.yes"), style: ButtonColors.GREEN })
+            .addInteractionButton({ customID: State.cancel(user), label: t("common.buttons.no"), style: ButtonColors.RED })
             .toJSON(),
     };
 }
 
-const channelOption = (description: string): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setDescription(description).setChannelTypes(TextableGuildChannelsWithoutThreadsTypes);
-const entryOption = (description: string): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "entry").setDescription(description).setRequired().setAutocomplete();
+const channelOption = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setChannelTypes(TextableGuildChannelsWithoutThreadsTypes);
+const entryOption = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "entry").setRequired().setAutocomplete();
 
 export default new Command(import.meta.url, "autoposting")
-    .setDescription("Manage the autoposting for this server")
     .setPermissions("user", "MANAGE_GUILD")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "add").setDescription("Add an autoposting entry.")
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "category").setDescription("The category of autoposting types to pick from.").setRequired().setChoices(AutoPostingCategoryChoices))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "type").setDescription("The type to enable.").setRequired().setAutocomplete())
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.NUMBER, "time").setDescription("How often to autopost.").setRequired().setChoices(ValidAutoPostingTimes.map(time => ({ name: `${time} Minutes`, value: time }))))
-        .addOption(channelOption("The channel to post to. Defaults to the current channel.")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "clear").setDescription("Clear all autoposting entries.")
-        .addOption(channelOption("The channel to clear. Defaults to global.")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list").setDescription("List all autoposting entries.")
-        .addOption(channelOption("The channel to list. Defaults to global.")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "remove").setDescription("Remove an autoposting entry.")
-        .addOption(entryOption("The entry to remove.")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "enable").setDescription("Enable a disabled autoposting entry.")
-        .addOption(entryOption("The entry to enable.")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "disable").setDescription("Disable an autoposting entry.")
-        .addOption(entryOption("The entry to disable.")))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "add")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "category").setRequired().setChoices(AutoPostingCategoryChoices))
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "type").setRequired().setAutocomplete())
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.NUMBER, "time").setRequired().setChoices(ValidAutoPostingTimes.map(time => ({ name: t("commands.autoposting.minutes", time), value: time }))))
+        .addOption(channelOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "clear")
+        .addOption(channelOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list")
+        .addOption(channelOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "remove")
+        .addOption(entryOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "enable")
+        .addOption(entryOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "disable")
+        .addOption(entryOption()))
     .setOptionsParser(interaction => ({
         sub: interaction.data.options.getSubCommand<["add" | "clear" | "disable" | "enable" | "list" | "remove"]>(true)[0],
         category: interaction.data.options.getString<keyof typeof AutoPostingCategories>("category") ?? null,
@@ -134,7 +134,7 @@ export default new Command(import.meta.url, "autoposting")
     .setExecutor(async function (interaction, { sub, category, type: rawType, time, channel: channelOption, entry: entryID }) {
         // checked on a copy, so channelOption keeps its type
         if (channelOption && !isLockable({ type: channelOption.type })) {
-            await interaction.reply({ content: `H-hey! <#${channelOption.id}> is not a valid textable channel..` });
+            await interaction.reply({ content: t("webhooks.badChannel", channelOption.id) });
             return;
         }
         switch (sub) {
@@ -142,21 +142,21 @@ export default new Command(import.meta.url, "autoposting")
                 const channel = channelOption ?? interaction.channel;
                 const type = parseType(rawType);
                 if (type === undefined || (category !== null && !AutoPostingCategories[category].includes(type))) {
-                    await interaction.reply({ content: "H-hey! That isn't a valid autoposting type.." });
+                    await interaction.reply({ content: t("commands.autoposting.badType") });
                     return;
                 }
                 if (!ValidAutoPostingTimes.includes(time)) {
-                    await interaction.reply({ content: `H-hey! **${time}** is not a valid autoposting time..` });
+                    await interaction.reply({ content: t("commands.autoposting.badTime", time) });
                     return;
                 }
                 const entries = await AutoPostingEntry.getAll(interaction.guildID);
                 if (entries.length >= AutoPostingEntry.MAX_TOTAL) {
-                    await interaction.reply({ content: `H-hey! This server already has the maximum amount of autoposting entries (${AutoPostingEntry.MAX_TOTAL}).. Remove some to add more.\n\nNote: This includes both enabled and disabled entries.` });
+                    await interaction.reply({ content: t("commands.autoposting.tooMany", AutoPostingEntry.MAX_TOTAL) });
                     return;
                 }
                 const disabled = entries.find(entry => entry.type === type && entry.channelID === channel.id && entry.status !== AutoPostingStatus.ENABLED);
                 if (disabled) {
-                    await interaction.reply({ content: `H-hey! There's already a disabled entry for **${typeName(type)}** in <#${channel.id}>.. Enable or remove it instead.` });
+                    await interaction.reply({ content: t("commands.autoposting.disabledExists", typeName(type), channel.id) });
                     return;
                 }
                 const check = await AutoPostingEntry.canAdd(type, interaction.guildID, channel.id);
@@ -166,35 +166,35 @@ export default new Command(import.meta.url, "autoposting")
                 }
                 const full = interaction.guild.channels.get(channel.id);
                 if (AutoPostingNSFW.includes(type) && !(full !== undefined && isLockable(full) && full.nsfw)) {
-                    await interaction.reply({ content: `H-hey! Autoposting of **${typeName(type)}** must be done in an nsfw channel.` });
+                    await interaction.reply({ content: t("commands.autoposting.nsfw", typeName(type)) });
                     return;
                 }
                 const permissions = channelOption && "appPermissions" in channelOption ? channelOption.appPermissions : interaction.appPermissions;
                 const picker = await webhookPicker(this, interaction.user.id, "autoposting", channel.id, permissions.has("MANAGE_WEBHOOKS"), {
                     extra: { type, time },
-                    prompt: `Please select an option for enabling the autoposting of **${typeName(type)}** in <#${channel.id}>.`,
+                    prompt: t("commands.autoposting.prompt", typeName(type), channel.id),
                 });
-                await interaction.reply(picker ?? { content: "H-hey! This channel has the maximum amount of webhooks (**15**), and none of them are usable by us. Keep in mind we can't use webhooks created by other bots. Delete some of them and try again." });
+                await interaction.reply(picker ?? { content: t("webhooks.noRoom") });
                 return;
             }
             case "clear": {
                 const count = (await AutoPostingEntry.getAll(interaction.guildID)).filter(entry => channelOption === null || entry.channelID === channelOption.id).length;
                 if (count === 0) {
-                    await interaction.reply({ content: "H-hey! There aren't any entries to clear.." });
+                    await interaction.reply({ content: t("commands.autoposting.noneTo", "clear") });
                     return;
                 }
                 await interaction.reply({
-                    content: `Are you sure you want to clear **${count}** autoposting entries${channelOption ? ` in <#${channelOption.id}>` : ""}?`,
+                    content: t("commands.autoposting.confirmClear", count, channelOption ? channelOption.id : null),
                     components: new ComponentBuilder<MessageActionRow>()
-                        .addInteractionButton({ customID: State.new(interaction.user.id, "autoposting", "clear").with("channel", channelOption?.id ?? null).encode(), label: "Yes", style: ButtonColors.GREEN })
-                        .addInteractionButton({ customID: State.cancel(interaction.user.id), label: "No", style: ButtonColors.RED })
+                        .addInteractionButton({ customID: State.new(interaction.user.id, "autoposting", "clear").with("channel", channelOption?.id ?? null).encode(), label: t("common.buttons.yes"), style: ButtonColors.GREEN })
+                        .addInteractionButton({ customID: State.cancel(interaction.user.id), label: t("common.buttons.no"), style: ButtonColors.RED })
                         .toJSON(),
                 });
                 return;
             }
             case "list": {
                 if (await AutoPostingEntry.getCount(interaction.guildID, undefined, channelOption?.id, true) === 0) {
-                    await interaction.reply({ content: "H-hey! There aren't any entries to list.." });
+                    await interaction.reply({ content: t("commands.autoposting.empty") });
                     return;
                 }
                 await interaction.reply(await getPage(interaction, channelOption?.id ?? null, 1));
@@ -203,10 +203,10 @@ export default new Command(import.meta.url, "autoposting")
             case "remove": {
                 const entry = await getEntry(interaction.guildID, entryID);
                 if (entry === null) {
-                    await interaction.reply({ content: "H-hey! That entry doesn't exist.." });
+                    await interaction.reply({ content: t("commands.autoposting.notFound") });
                     return;
                 }
-                await interaction.reply(confirm(interaction.user.id, "remove", shrinkUUID(entry.id), `Are you sure you want to remove the autoposting of ${describeEntry(entry)}?`));
+                await interaction.reply(confirm(interaction.user.id, "remove", shrinkUUID(entry.id), t("commands.autoposting.confirmRemove", describeEntry(entry))));
                 return;
             }
             case "enable":
@@ -216,11 +216,11 @@ export default new Command(import.meta.url, "autoposting")
                 if (entryID === "all") {
                     const entries = await AutoPostingEntry.getAll(interaction.guildID, enable ? "disabled" : "enabled");
                     if (entries.length === 0) {
-                        await interaction.reply({ content: `H-hey! There aren't any entries to ${sub}..` });
+                        await interaction.reply({ content: t("commands.autoposting.noneTo", sub) });
                         return;
                     }
                     if (entries.length !== 1) {
-                        await interaction.reply(confirm(interaction.user.id, sub, "all", `Are you sure you want to ${sub} **${entries.length}** autoposting entries?`));
+                        await interaction.reply(confirm(interaction.user.id, sub, "all", t("commands.autoposting.confirmAll", sub, entries.length)));
                         return;
                     }
                     entry = entries[0]!;
@@ -228,15 +228,15 @@ export default new Command(import.meta.url, "autoposting")
                     entry = await getEntry(interaction.guildID, entryID);
                 }
                 if (entry === null) {
-                    await interaction.reply({ content: "H-hey! That entry doesn't exist.." });
+                    await interaction.reply({ content: t("commands.autoposting.notFound") });
                     return;
                 }
                 if (!enable) {
                     if (entry.status !== AutoPostingStatus.ENABLED) {
-                        await interaction.reply({ content: "H-hey! That entry is already disabled.." });
+                        await interaction.reply({ content: t("commands.autoposting.alreadyDisabled") });
                         return;
                     }
-                    await interaction.reply(confirm(interaction.user.id, "disable", shrinkUUID(entry.id), `Are you sure you want to disable the autoposting of ${describeEntry(entry)}?`));
+                    await interaction.reply(confirm(interaction.user.id, "disable", shrinkUUID(entry.id), t("commands.autoposting.confirmDisable", describeEntry(entry))));
                     return;
                 }
                 const error = await enableError(this, entry);
@@ -245,16 +245,16 @@ export default new Command(import.meta.url, "autoposting")
                         ? {
                                 content: error,
                                 components: new ComponentBuilder<MessageActionRow>()
-                                    .addInteractionButton({ customID: State.new(interaction.user.id, "autoposting", "remove").with("entry", shrinkUUID(entry.id)).encode(), label: "Delete Entry", style: ButtonColors.RED })
+                                    .addInteractionButton({ customID: State.new(interaction.user.id, "autoposting", "remove").with("entry", shrinkUUID(entry.id)).encode(), label: t("commands.autoposting.deleteEntry"), style: ButtonColors.RED })
                                     .toJSON(),
                             }
                         : { content: error });
                     return;
                 }
                 const notes = entry.status === AutoPostingStatus.REPEATED_FAILURES
-                    ? `This entry was disabled due to repeated failures when attempting to post. If this is a recurring issue, please join our support server. (${Links.discord})`
-                    : "This entry was manually disabled.";
-                await interaction.reply(confirm(interaction.user.id, "enable", shrinkUUID(entry.id), `Are you sure you want to enable the autoposting of ${describeEntry(entry)}?\n\n${notes}`));
+                    ? t("commands.autoposting.autoDisabled", Links.discord)
+                    : t("commands.autoposting.manuallyDisabled");
+                await interaction.reply(confirm(interaction.user.id, "enable", shrinkUUID(entry.id), t("commands.autoposting.confirmEnable", describeEntry(entry), notes)));
                 return;
             }
         }

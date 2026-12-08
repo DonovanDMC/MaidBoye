@@ -1,14 +1,14 @@
 import { ApplicationCommandOptionTypes, MessageFlags, TextableGuildChannelTypes } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import { quote, takeSnipe } from "../../../util/Snipes.ts";
-import { plural, truncateWords } from "../../../util/Strings.ts";
+import { truncateWords } from "../../../util/Strings.ts";
 
 export default new Command(import.meta.url, "snipe")
-    .setDescription("Get the last deleted message in a channel")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setDescription("The channel to snipe from").setChannelTypes(TextableGuildChannelTypes))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setChannelTypes(TextableGuildChannelTypes))
     .setOptionsParser(interaction => ({
         channel: interaction.data.options.getChannelOption("channel")?.value ?? interaction.channelID,
     }))
@@ -18,11 +18,11 @@ export default new Command(import.meta.url, "snipe")
     .setUserLookup(true)
     .setExecutor(async function (interaction, { channel }, gConfig, uConfig) {
         if (gConfig.settings.snipeDisabled) {
-            await interaction.reply({ content: "Snipes are disabled in this server.", flags: MessageFlags.EPHEMERAL });
+            await interaction.reply({ content: t("commands.snipe.disabled"), flags: MessageFlags.EPHEMERAL });
             return;
         }
         if (uConfig.preferences.disableSnipes) {
-            await interaction.reply({ content: "You have disabled sniping your messages, so you cannot snipe others messages.", flags: MessageFlags.EPHEMERAL });
+            await interaction.reply({ content: t("commands.snipe.selfDisabled"), flags: MessageFlags.EPHEMERAL });
             return;
         }
         const result = await takeSnipe(this, interaction, "delete", channel);
@@ -33,14 +33,14 @@ export default new Command(import.meta.url, "snipe")
         const { remaining, snipe } = result;
         await interaction.reply({
             embeds: makeEmbed(true, interaction.user)
-                .setTitle("Delete Snipe")
+                .setTitle(t("commands.snipe.title"))
                 .setDescription([
-                    `From <@${snipe.author}> - Deleted At ${discordTime(snipe.time, "f")}`,
+                    t("commands.snipe.from", snipe.author, discordTime(snipe.time, "R")),
                     quote(truncateWords(snipe.content, 250)),
                     "",
-                    ...(snipe.ref === null ? [] : [`Replied Message - <@${snipe.ref.author}>:`, `${quote(truncateWords(snipe.ref.content, 100))} [[Jump](${snipe.ref.link})]`]),
+                    ...(snipe.ref === null ? [] : [t("commands.snipe.reply", snipe.ref.author), `${quote(truncateWords(snipe.ref.content, 100))} [[${t("commands.snipe.jump")}](${snipe.ref.link})]`]),
                 ].join("\n"))
-                .setFooter(`UwU | ${remaining} ${plural("Snipe", remaining)} Remaining`)
+                .setFooter(t("commands.snipe.footer", remaining))
                 .toJSON(true),
         });
     });

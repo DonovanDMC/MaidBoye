@@ -2,6 +2,7 @@ import { basename } from "node:path";
 
 import { ApplicationCommandOptionTypes, DiscordRESTError, JSONErrorCodes } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 import { proxiedFetch, readBody } from "../../../util/req/Proxy.ts";
 import { validateURL } from "../../../util/Strings.ts";
@@ -10,20 +11,20 @@ const MAX_EMOJI = 256 * 1024;
 const MAX_STICKER = 512 * 1024;
 const EMOJI = /<(a)?:(\w{2,32}):(\d{15,21})>/;
 
-const inputOptions = (type: "emoji" | "sticker", fileDescription: string): Array<InstanceType<typeof Command.Option>> => [
-    new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "emoji-or-url").setDescription(`Create ${type === "emoji" ? "an emoji" : "a sticker"} from an emoji or url`)
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "emoji-or-url").setDescription("The emoji or url to use").setRequired()),
-    new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "file").setDescription(`Create ${type === "emoji" ? "an emoji" : "a sticker"} from a file`)
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.ATTACHMENT, "file").setDescription(fileDescription).setRequired()),
+const inputOptions = (): Array<InstanceType<typeof Command.Option>> => [
+    new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "emoji-or-url")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "emoji-or-url").setRequired()),
+    new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "file")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.ATTACHMENT, "file").setRequired()),
 ];
 
 const stickerOptions = (): Array<InstanceType<typeof Command.Option>> => [
-    new Command.Option(ApplicationCommandOptionTypes.STRING, "name").setDescription("The name for the sticker").setMinMax(2, 30).setRequired(),
-    new Command.Option(ApplicationCommandOptionTypes.STRING, "tags").setDescription("The tags (built-in emoji names) for the sticker, comma separated").setMinMax(2, 200).setRequired(),
-    new Command.Option(ApplicationCommandOptionTypes.STRING, "description").setDescription("The description for the sticker").setMinMax(2, 100),
+    new Command.Option(ApplicationCommandOptionTypes.STRING, "name").setMinMax(2, 30).setRequired(),
+    new Command.Option(ApplicationCommandOptionTypes.STRING, "tags").setMinMax(2, 200).setRequired(),
+    new Command.Option(ApplicationCommandOptionTypes.STRING, "description").setMinMax(2, 100),
 ];
 
-const emojiName = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "name").setDescription("The name for the emoji (default: original emoji name or filename)");
+const emojiName = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "name");
 
 function cleanName(name: string): string {
     const clean = name.replaceAll(/\W+/g, "_").replaceAll(/^_+|_+$/g, "").slice(0, 32);
@@ -35,13 +36,12 @@ function fileName(url: string): string {
 }
 
 export default new Command(import.meta.url, "steal")
-    .setDescription("Steal an emoji for this server, or create one from a url")
     .setPermissions("user", "MANAGE_GUILD_EXPRESSIONS")
     .setPermissions("bot", "MANAGE_GUILD_EXPRESSIONS")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "emoji").setDescription("Create an emoji from an emoji, url, or file")
-        .addOptions(inputOptions("emoji", "The file to use").map(option => option.addOption(emojiName()))))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "sticker").setDescription("Create a sticker from an emoji, url, or file")
-        .addOptions(inputOptions("sticker", "The file to use (512kb max)").map(option => option.addOptions(stickerOptions()))))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "emoji")
+        .addOptions(inputOptions().map(option => option.addOption(emojiName()))))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "sticker")
+        .addOptions(inputOptions().map(option => option.addOptions(stickerOptions()))))
     .setOptionsParser(interaction => ({
         type: interaction.data.options.getSubCommand<["emoji" | "sticker", "emoji-or-url" | "file"]>(true),
         emojiOrURL: interaction.data.options.getString("emoji-or-url"),
@@ -62,41 +62,42 @@ export default new Command(import.meta.url, "steal")
             } else if (validateURL(emojiOrURL)) url = emojiOrURL;
         }
         if (!url) {
-            await interaction.reply({ content: "H-hey! A valid emoji, url, or file is required.." });
+            await interaction.reply({ content: t("commands.steal.noInput") });
             return;
         }
         const max = outputType === "emoji" ? MAX_EMOJI : MAX_STICKER;
         const res = await proxiedFetch(url).catch(() => null);
         if (res?.status !== 200 || !res.headers.get("content-type")?.startsWith("image/")) {
             await res?.body?.cancel().catch(() => null);
-            await interaction.reply({ content: `I-I couldn't get an image from "${url}".. (${res ? `${res.status} ${res.headers.get("content-type") ?? "no content type"}` : "the request failed"})` });
+            await interaction.reply({ content: t("commands.steal.fetchFailed", url, res ? `${res.status} ${res.headers.get("content-type") ?? t("commands.steal.noContentType")}` : t("commands.steal.requestFailed")) });
             return;
         }
         const image = await readBody(res, max);
         if (image === null) {
-            await interaction.reply({ content: `H-hey! The file was too large, please try again with a smaller file..\n(${max / 1024}kb or less)` });
+            await interaction.reply({ content: t("commands.steal.tooLarge", max / 1024) });
             return;
         }
         try {
             if (outputType === "emoji") {
                 const emoji = await interaction.guild.createEmoji({ name: cleanName(name ?? fileName(url)), image, reason: `Steal: ${interaction.user.tag} (${interaction.user.id})` });
-                await interaction.reply({ content: `Successfully created the emoji **${emoji.name}** <${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>` });
+                await interaction.reply({ content: t("commands.steal.emoji", emoji.name, `<${emoji.animated ? "a" : ""}:${emoji.name}:${emoji.id}>`) });
             } else {
                 const sticker = await interaction.guild.createSticker({ name: name!, description, tags, file: { contents: image, name: basename(new URL(url).pathname) || "sticker.png" }, reason: `Steal: ${interaction.user.tag} (${interaction.user.id})` });
-                await interaction.reply({ content: `Successfully created the sticker **${sticker.name}**` });
+                await interaction.reply({ content: t("commands.steal.sticker", sticker.name) });
             }
         } catch (err) {
             if (err instanceof DiscordRESTError) {
                 const full: Partial<Record<number, string>> = {
-                    [JSONErrorCodes.TOO_MANY_EMOJI]: "emojis",
-                    [JSONErrorCodes.TOO_MANY_ANIMATED_EMOJI]: "animated emojis",
-                    [JSONErrorCodes.TOO_MANY_STICKERS]: "stickers",
+                    [JSONErrorCodes.TOO_MANY_EMOJI]: t("commands.steal.full.emojis"),
+                    [JSONErrorCodes.TOO_MANY_ANIMATED_EMOJI]: t("commands.steal.full.animated"),
+                    [JSONErrorCodes.TOO_MANY_STICKERS]: t("commands.steal.full.stickers"),
                 };
-                if (full[err.code]) {
-                    await interaction.reply({ content: `H-hey! This server already has the maximum amount of ${full[err.code]}..` });
+                const what = full[err.code];
+                if (what) {
+                    await interaction.reply({ content: t("commands.steal.isFull", what) });
                     return;
                 }
             }
-            await interaction.reply({ content: `H-hey! An error occured while creating the ${outputType}..\n\`${(err as Error).name}: ${(err as Error).message}\`` });
+            await interaction.reply({ content: t("commands.steal.failed", outputType, `${(err as Error).name}: ${(err as Error).message}`) });
         }
     });

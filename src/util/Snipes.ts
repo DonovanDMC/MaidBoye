@@ -1,6 +1,7 @@
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Redis, { multi } from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 
 import { decrypt, encrypt } from "./Encryption.ts";
 
@@ -26,10 +27,10 @@ interface SnipeTypes { delete: Snipe; edit: EditSnipe }
 
 export async function takeSnipe<K extends keyof SnipeTypes>(client: MaidBoye, interaction: CommandInteraction<ValidLocation.GUILD>, type: K, channel: string): Promise<{ remaining: number; snipe: SnipeTypes[K] } | string> {
     const target = await client.getGuildChannel(channel);
-    if (target?.guildID !== interaction.guildID || !("permissionsOf" in target) || !target.permissionsOf(interaction.member).has("VIEW_CHANNEL", "READ_MESSAGE_HISTORY")) return "H-hey! You can't view that channel..";
+    if (target?.guildID !== interaction.guildID || !("permissionsOf" in target) || !target.permissionsOf(interaction.member).has("VIEW_CHANNEL", "READ_MESSAGE_HISTORY")) return t("commands.snipe.cantView");
     const key = `snipe:${type}:${channel}`;
     const entry = await Redis.lpop(key);
-    if (entry === null) return "H-hey! No snipes were found..";
+    if (entry === null) return t("commands.snipe.none");
     return { remaining: await Redis.llen(key), snipe: JSON.parse(decrypt(entry)) as SnipeTypes[K] };
 }
 

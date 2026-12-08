@@ -5,6 +5,7 @@ import GuildConfig from "../db/Models/GuildConfig.ts";
 import { type ModLogData, ModLogType } from "../db/Models/ModLog.ts";
 import Timed, { type TimedData, TimedType } from "../db/Models/Timed.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
+import { t } from "../i18n/index.ts";
 
 import { Colors } from "./Constants.ts";
 import { getLogger } from "./Logger.ts";
@@ -56,16 +57,16 @@ async function expire(client: MaidBoye, row: Timed): Promise<void> {
                 log.warn(`Failed to unban ${row.userID} in ${row.guildID}:`, err);
                 return false;
             });
-            if (unbanned && target) await createModLogEntry(client, { type: ModLogType.UNBAN, guild, gConfig, blame: null, reason: "Timed Action", target });
-            else if (!unbanned) await postModLog(client, { type: ModLogType.UNBAN, guild, gConfig, blame: null, caseID: 0, color: Colors.red, description: `I failed to automatically unban ${name}..`, title: "Automatic Unban Failed" });
+            if (unbanned && target) await createModLogEntry(client, { type: ModLogType.UNBAN, guild, gConfig, blame: null, reason: t("modlog.timedReason"), target });
+            else if (!unbanned) await postModLog(client, { type: ModLogType.UNBAN, guild, gConfig, blame: null, caseID: 0, color: Colors.red, description: t("modlog.unbanFailed", name), title: t("modlog.unbanFailedTitle") });
             break;
         }
         case TimedType.MUTE: {
             const member = await client.getMember(row.guildID, row.userID);
             if (member?.communicationDisabledUntil) {
                 const unmuted = member.communicationDisabledUntil.getTime() <= Date.now() || await member.edit({ communicationDisabledUntil: null, reason: "Timed Unmute" }).then(() => true, () => false);
-                if (unmuted) await createModLogEntry(client, { type: ModLogType.UNMUTE, guild, gConfig, blame: null, reason: "Timed Action", target: member });
-                else await postModLog(client, { type: ModLogType.UNMUTE, guild, gConfig, blame: null, caseID: 0, color: Colors.red, description: `I failed to automatically unmute ${name}..`, title: "Automatic Unmute Failed" });
+                if (unmuted) await createModLogEntry(client, { type: ModLogType.UNMUTE, guild, gConfig, blame: null, reason: t("modlog.timedReason"), target: member });
+                else await postModLog(client, { type: ModLogType.UNMUTE, guild, gConfig, blame: null, caseID: 0, color: Colors.red, description: t("modlog.unmuteFailed", name), title: t("modlog.unmuteFailedTitle") });
             }
             break;
         }
@@ -83,7 +84,7 @@ async function renew(client: MaidBoye, row: Timed): Promise<void> {
     }
     const until = new Date(Math.min(Date.now() + MAX_TIMEOUT, row.expiresAt.getTime()));
     const renewed = await member.edit({ communicationDisabledUntil: until.toISOString(), reason: `Mute Renewal (expiry: ${row.expiresAt.getTime() === NEVER.getTime() ? "never" : row.expiresAt.toISOString().slice(0, 10)})` }).then(() => true, () => false);
-    if (!renewed) await postModLog(client, { type: ModLogType.MUTE, guild: member.guild, gConfig: await GuildConfig.get(row.guildID), blame: null, caseID: 0, color: Colors.red, description: `I failed to renew <@${member.id}>'s mute..`, title: "Mute Renewal Failed" });
+    if (!renewed) await postModLog(client, { type: ModLogType.MUTE, guild: member.guild, gConfig: await GuildConfig.get(row.guildID), blame: null, caseID: 0, color: Colors.red, description: t("modlog.renewFailed", member.id), title: t("modlog.renewFailedTitle") });
     await row.edit({ renewed_at: new Date() });
 }
 

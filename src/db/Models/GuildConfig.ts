@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.ts";
 import { getFlags, hasBits, setBit } from "../../util/Bits.ts";
 import { ucwords } from "../../util/Strings.ts";
 import DB from "../DB.ts";
@@ -90,9 +91,9 @@ export const GuildWelcomeModifiersChoices = GuildWelcomeModifierKeys.map(key => 
 
 export const ModlogSettingKeys = ["MODLOG_CASE_DELETING_ENABLED", "MODLOG_CASE_EDITING_ENABLED", "MODLOG_MODIFY_OTHERS_CASES_ENABLED"] as const;
 export const ModlogSettingNames: Record<typeof ModlogSettingKeys[number], string> = {
-    MODLOG_CASE_DELETING_ENABLED: "Case Deleting",
-    MODLOG_CASE_EDITING_ENABLED: "Case Editing",
-    MODLOG_MODIFY_OTHERS_CASES_ENABLED: "Modify Others Cases (Edit & Delete)",
+    MODLOG_CASE_DELETING_ENABLED: t("moderation.modlogSettings.MODLOG_CASE_DELETING_ENABLED"),
+    MODLOG_CASE_EDITING_ENABLED: t("moderation.modlogSettings.MODLOG_CASE_EDITING_ENABLED"),
+    MODLOG_MODIFY_OTHERS_CASES_ENABLED: t("moderation.modlogSettings.MODLOG_MODIFY_OTHERS_CASES_ENABLED"),
 };
 export const ModlogSettingChoices = Object.entries(ModlogSettingNames).map(([value, name]) => ({ name, value }));
 

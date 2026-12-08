@@ -1,5 +1,7 @@
 import { ApplicationCommandOptionTypes, type Member, type Message, type Role, type User } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 import CommandOption from "./cmd/CommandOption.ts";
 
 import type GuildConfig from "../db/Models/GuildConfig.ts";
@@ -24,11 +26,11 @@ export function unassignable(role: Role): boolean {
 }
 
 export function checkTarget(interaction: CommandInteraction<ValidLocation.GUILD>, target: string, member: Member | null, verb: string, { owner = true, bot = true } = {}): string | null {
-    if (target === interaction.user.id) return `H-hey! You can't ${verb} yourself..`;
-    if (owner && target === interaction.guild.ownerID) return `H-hey! You can't ${verb} the server owner..`;
+    if (target === interaction.user.id) return t("moderation.self", verb);
+    if (owner && target === interaction.guild.ownerID) return t("moderation.owner", verb);
     if (member === null) return null;
-    if (!outranks(interaction.member, member)) return `H-hey! That member's highest role is higher than or as high as your highest role, you cannot ${verb} them..`;
-    if (bot && !outranks(interaction.guild.clientMember, member)) return `H-hey! That member's highest role is higher than or as high as my highest role, I cannot ${verb} them..`;
+    if (!outranks(interaction.member, member)) return t("moderation.outranksYou", verb);
+    if (bot && !outranks(interaction.guild.clientMember, member)) return t("moderation.outranksMe", verb);
     return null;
 }
 
@@ -37,10 +39,10 @@ export const discordTime = (date: Date | number, style = "F"): string => `<t:${M
 export async function dmUser(user: User, gConfig: GuildConfig, interaction: CommandInteraction<ValidLocation.GUILD>, action: string, reason: string, expires?: number): Promise<{ error: Error | null; message: Message | null }> {
     if (user.bot) return { error: null, message: null };
     const lines = [
-        `You were ${action} ${interaction.guild.name}${gConfig.settings.dmBlame ? ` by ${interaction.member.mention}` : ""}`,
-        `Reason:\n\`\`\`\n${reason}\`\`\``,
+        t("moderation.dm.action", action, interaction.guild.name, gConfig.settings.dmBlame ? interaction.member.mention : null),
+        t("moderation.dm.reason", reason),
     ];
-    if (expires !== undefined) lines.push(`Expires: ${expires === 0 ? "**Never**" : discordTime(expires)}`);
+    if (expires !== undefined) lines.push(t("moderation.dm.expires", expires === 0 ? null : discordTime(expires)));
     try {
         const message = await (await user.createDM()).createMessage({ allowedMentions: { users: false }, content: lines.join("\n") });
         return { error: null, message };
@@ -49,14 +51,14 @@ export async function dmUser(user: User, gConfig: GuildConfig, interaction: Comm
     }
 }
 
-export const dmFailed = (error: Error | null): string => error === null ? "" : `\nFailed To DM Member: \`${error.name}: ${error.message}\``;
-export const caseText = (caseID: number, channel: string | null): string => `Case #${caseID}${channel ? ` (<#${channel}>)` : ""}`;
+export const dmFailed = (error: Error | null): string => error === null ? "" : t("moderation.dm.failed", `${error.name}: ${error.message}`);
+export const caseText = (caseID: number, channel: string | null): string => t("moderation.caseText", caseID, channel === "" ? null : channel);
 
 export function durationOptions(verb: string): Array<CommandOption> {
     return [
-        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "days").setDescription(`The amount of days the ${verb} will last`).setMinMax(1, 1825),
-        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "hours").setDescription(`The amount of hours the ${verb} will last`).setMinMax(1, 23),
-        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "minutes").setDescription(`The amount of minutes the ${verb} will last`).setMinMax(1, 59),
+        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "days").setDescription(t("moderation.duration.days", verb)).setMinMax(1, 1825),
+        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "hours").setDescription(t("moderation.duration.hours", verb)).setMinMax(1, 23),
+        new CommandOption(ApplicationCommandOptionTypes.INTEGER, "minutes").setDescription(t("moderation.duration.minutes", verb)).setMinMax(1, 59),
     ];
 }
 
@@ -65,5 +67,5 @@ export function getDuration(interaction: CommandInteraction): number {
     return (((get("days") * 24) + get("hours")) * 60 + get("minutes")) * 60;
 }
 
-export const hideReasonOption = (): CommandOption => new CommandOption(ApplicationCommandOptionTypes.BOOLEAN, "hide-reason").setDescription("If we should hide the reason from non-moderators (permission: MANAGE_GUILD)");
-export const deleteHoursOption = (): CommandOption => new CommandOption(ApplicationCommandOptionTypes.INTEGER, "delete-hours").setDescription("The hours of messages that should be deleted").setMinMax(0, 168);
+export const hideReasonOption = (): CommandOption => new CommandOption(ApplicationCommandOptionTypes.BOOLEAN, "hide-reason").setDescription(t("moderation.options.hideReason"));
+export const deleteHoursOption = (): CommandOption => new CommandOption(ApplicationCommandOptionTypes.INTEGER, "delete-hours").setDescription(t("moderation.options.deleteHours")).setMinMax(0, 168);

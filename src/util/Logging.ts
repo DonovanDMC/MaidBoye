@@ -1,6 +1,7 @@
 import { Guild } from "oceanic.js";
 
 import LogEvent, { type LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 
 import { addBlame, blameEmbed, findAuditLogEntry } from "./AuditLog.ts";
 import { Colors } from "./Constants.ts";
@@ -40,15 +41,14 @@ export class UpdateLog {
 
     add(text: string, fields: Array<[name: string, value: string]> = [], { image, inline = false }: { image?: string; inline?: boolean } = {}): void {
         const embed = makeEmbed(true).setTitle(this.title).setColor(Colors.gold).setDescription([this.subject, text]);
-        for (const [name, value] of fields) embed.addField(name, truncate(value || "[NONE]", 1024), inline);
+        for (const [name, value] of fields) embed.addField(name, truncate(value || t("logs.values.noneBracket"), 1024), inline);
         if (image) embed.setImage(image);
         this.embeds.push(embed.toJSON());
     }
 
     change(what: string, before: string, after: string, inline = false): void {
         if (before === after) return;
-        const name = what.replaceAll(/\b\w/g, char => char.toUpperCase());
-        this.add(`This ${this.noun}'s ${what} was updated.`, [[`Old ${name}`, before], [`New ${name}`, after]], { inline });
+        this.add(t("logs.changed", this.noun, what), [[t("logs.old", what), before], [t("logs.new", what), after]], { inline });
     }
 
     diff(text: string, added: Array<string>, removed: Array<string>): void {
@@ -58,7 +58,7 @@ export class UpdateLog {
 
     async finish(blame: () => Promise<AuditLogEntry | null>): Promise<ExecuteWebhookOptions | null> {
         if (this.embeds.length === 0) return null;
-        const embed = blameEmbed(`${this.title.replace("Updated", "Update")}: Blame`, await blame());
+        const embed = blameEmbed(t("logs.blame", this.title), await blame());
         if (embed) this.embeds.push(embed);
         return { embeds: this.embeds };
     }

@@ -1,5 +1,7 @@
 import { type AuditLogActionTypes, type AuditLogEntry, type EmbedOptions, Guild } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 import { Colors } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
 
@@ -37,8 +39,8 @@ export async function findAuditLogEntry(guild: Guild | Uncached | null | undefin
 
 export function addBlame(embed: EmbedBuilder, entry: AuditLogEntry | null): EmbedBuilder {
     if (entry?.userID) {
-        embed.addField("Blame", entry.user ? `**${entry.user.tag}** (<@${entry.userID}>)` : `<@${entry.userID}>`, false);
-        if (entry.reason) embed.addField("Reason", entry.reason, false);
+        embed.addField(t("logs.blameField"), entry.user ? `**${entry.user.tag}** (<@${entry.userID}>)` : `<@${entry.userID}>`, false);
+        if (entry.reason) embed.addField(t("logs.reasonField"), entry.reason, false);
     }
     return embed;
 }
@@ -50,6 +52,6 @@ export function hasChange(entry: AuditLogEntry, key: string, value: unknown): bo
 export function blameEmbed(title: string, entry: AuditLogEntry | null): EmbedOptions | null {
     if (!entry?.userID) return null;
     const embed = makeEmbed(true).setTitle(title).setColor(Colors.gold).setDescription(entry.user ? `**${entry.user.tag}** (<@${entry.userID}>)` : `<@${entry.userID}>`);
-    if (entry.reason) embed.addField("Reason", entry.reason, false);
+    if (entry.reason) embed.addField(t("logs.reasonField"), entry.reason, false);
     return embed.toJSON();
 }

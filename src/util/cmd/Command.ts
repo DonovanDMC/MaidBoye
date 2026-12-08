@@ -21,6 +21,8 @@ import {
     type PrivateModalSubmitInteraction,
 } from "oceanic.js";
 
+import { findText, localizations } from "../../i18n/index.ts";
+
 import CommandOption from "./CommandOption.ts";
 
 import type MaidBoye from "../../Client.ts";
@@ -67,6 +69,28 @@ async function noExecutor(this: MaidBoye): Promise<never> {
 
 function noOptions(): Record<string, unknown> {
     return {};
+}
+
+// unset descriptions come from the text, commands.<name>.description and commands.<name>.options.<option>
+// a subcommand's text is an object with its own description and options, and its options can also be shared at the top
+function describe(description: string, ...keys: Array<string>): { description: string; descriptionLocalizations: Record<string, string> } {
+    if (description !== "") return { description, descriptionLocalizations: {} };
+    for (const key of keys.flatMap(k => [k, `${k}.description`])) {
+        const found = findText(key);
+        if (found !== undefined) return { description: found, descriptionLocalizations: localizations(key) };
+    }
+    throw new Error(`Missing description: ${keys[0]!}`);
+}
+
+function describeOptions(options: Array<ApplicationCommandOptions>, base: string, root = base): Array<ApplicationCommandOptions> {
+    return options.map((option) => {
+        const key = `${base}.options.${option.name}`;
+        const { description, descriptionLocalizations } = describe(option.description, key, `${root}.options.${option.name}`);
+        // left off when empty, options never had it
+        const out = { ...option, description, ...(Object.keys(descriptionLocalizations).length === 0 ? {} : { descriptionLocalizations }) } as ApplicationCommandOptions & { options?: Array<ApplicationCommandOptions> };
+        if (out.options) out.options = describeOptions(out.options, key, root);
+        return out;
+    });
 }
 
 abstract class BaseCommand<G extends boolean, U extends boolean, V extends ValidLocation> {
@@ -189,12 +213,12 @@ export default class Command<T extends Record<string, unknown> = Record<string, 
     }
 
     toJSON(): CreateChatInputApplicationCommandOptions {
+        const key = `commands.${this.name}`;
         return {
             ...this.baseJSON(),
-            description: this.description,
-            descriptionLocalizations: {},
+            ...describe(this.description, `${key}.description`),
             nsfw: this.restrictions.includes("nsfw"),
-            options: [...this.options, ...this.optionsGetter?.() ?? []],
+            options: describeOptions([...this.options, ...this.optionsGetter?.() ?? []], key),
             type: ApplicationCommandTypes.CHAT_INPUT,
         };
     }

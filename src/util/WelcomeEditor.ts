@@ -4,6 +4,7 @@ import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { type InteractionContent, type Member, type MessageActionRow } from "oceanic.js";
 
 import Redis from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 
 import { makeEmbed } from "./Embeds.ts";
 import State from "./State.ts";
@@ -33,16 +34,16 @@ export async function clearPending(guild: string, id: string): Promise<void> {
 export function welcomePreview(gConfig: GuildConfig, member: Member, id: string, join: string, leave: string): InteractionContent {
     const button = (action: string): string => State.new(member.id, "welcome", action).with("uuid", id).encode();
     return {
-        content: "A preview of the join and leave messages are shown below. If they look ok, click **OK** below to continue, else click **Edit** to change the message, or **Cancel** to cancel. If you would like a reference of the variables you can use, click **Show Variables**.",
+        content: t("commands.welcome.preview"),
         embeds: [
-            makeEmbed(false).setTitle("Join Message").setDescription(formatWelcome(gConfig, member, "join", join).content).toJSON(),
-            makeEmbed(false).setTitle("Leave Message").setDescription(formatWelcome(gConfig, member, "leave", leave).content).toJSON(),
+            makeEmbed(false).setTitle(t("commands.welcome.joinMessage")).setDescription(formatWelcome(gConfig, member, "join", join).content).toJSON(),
+            makeEmbed(false).setTitle(t("commands.welcome.leaveMessage")).setDescription(formatWelcome(gConfig, member, "leave", leave).content).toJSON(),
         ],
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: button("set-message"), label: "OK", style: ButtonColors.GREEN })
-            .addInteractionButton({ customID: button("edit-message"), label: "Edit", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: button("show-variables"), label: "Show Variables", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: button("cancel"), label: "Cancel", style: ButtonColors.RED })
+            .addInteractionButton({ customID: button("set-message"), label: t("common.buttons.ok"), style: ButtonColors.GREEN })
+            .addInteractionButton({ customID: button("edit-message"), label: t("commands.welcome.edit"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: button("show-variables"), label: t("commands.welcome.showVariables"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: button("cancel"), label: t("common.buttons.cancel"), style: ButtonColors.RED })
             .toJSON(),
     };
 }

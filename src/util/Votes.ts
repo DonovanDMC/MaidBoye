@@ -1,6 +1,7 @@
 import Config from "../config/Config.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Vote, { type VoteList } from "../db/Models/Vote.ts";
+import { t } from "../i18n/index.ts";
 
 import { Colors, Icons } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -35,10 +36,10 @@ async function postToVotesChannel(client: MaidBoye, vote: IncomingVote, total: n
     const list = VoteLists[vote.list].name;
     await client.rest.webhooks.execute(hook.id, hook.token, {
         embeds: makeEmbed(false)
-            .setTitle(vote.test ? "Test Vote" : "New Vote")
+            .setTitle(t("developer.votes.title", vote.test))
             .setDescription([
-                `${user ? `**${user.tag}** (<@${user.id}>)` : `<@${vote.user}>`} ${vote.test ? "sent a test vote from" : "voted on"} **${list}**${(vote.weight ?? 1) > 1 ? ` (counts as ${vote.weight})` : ""}`,
-                ...(total === null ? [] : [`They've voted **${total.toLocaleString()}** time${total === 1 ? "" : "s"}.`]),
+                t("developer.votes.line", user ? `**${user.tag}** (<@${user.id}>)` : `<@${vote.user}>`, vote.test, list, vote.weight ?? 1),
+                ...(total === null ? [] : [t("developer.votes.total", total)]),
             ].join("\n"))
             .setThumbnail(user?.avatarURL() ?? Icons.bot)
             .setColor(vote.test ? Colors.gold : Colors.green)
@@ -56,11 +57,7 @@ async function thank(client: MaidBoye, vote: Vote, total: number): Promise<void>
     try {
         const dm = await user.createDM();
         await dm.createMessage({
-            content: [
-                `Thanks for voting for me on **${VoteLists[vote.list].name}**! That's **${total.toLocaleString()}** vote${total === 1 ? "" : "s"} from you.`,
-                `You can vote there again ${discordTime(vote.expiresAt, "R")}.`,
-                "-# You can turn these off with `/preferences`.",
-            ].join("\n"),
+            content: t("commands.vote.thanks", VoteLists[vote.list].name, total, discordTime(vote.expiresAt, "R")),
         });
     } catch {
         // closed dms, or no mutual servers

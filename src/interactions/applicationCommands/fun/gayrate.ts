@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionTypes } from "oceanic.js";
 
 import Config from "../../../config/Config.ts";
+import { t } from "../../../i18n/index.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 
@@ -11,17 +12,16 @@ const custom: Record<string, number> = {
 };
 
 export default new Command(import.meta.url, "gayrate")
-    .setDescription("Rate someone's gayness")
     .setCooldown(3e3)
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "user").setDescription("The user to rate"))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "user"))
     .setOptionsParser(interaction => ({ user: interaction.data.options.getUser("user") ?? interaction.user }))
     .setAck("ephemeral-user")
     .setExecutor(async function (interaction, { user }) {
         const percent = custom[user.id] ?? Number(BigInt(user.id) % 100n);
         await interaction.reply({
             embeds: makeEmbed(true, interaction.user)
-                .setTitle(`${user.tag}'s Gayness`)
-                .setDescription(`**${user.tag}** is ${percent}% gay!`)
+                .setTitle(t("commands.gayrate.title", user.tag))
+                .setDescription(t("commands.gayrate.body", user.tag, percent))
                 .setThumbnail("https://assets.maid.gay/Gay.png")
                 .toJSON(true),
         });

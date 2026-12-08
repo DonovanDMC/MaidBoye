@@ -1,4 +1,5 @@
 import UserConfig from "../../../db/Models/UserConfig.ts";
+import { t } from "../../../i18n/index.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
 
@@ -10,7 +11,7 @@ export default defineComponent<ValidLocation.BOTH, { dUser: string }>({
     async handle(interaction, { dUser }) {
         const divorced = await UserConfig.divorce(interaction.user.id, dUser);
         await interaction.editParent(replaceContent({
-            content: divorced ? `You've successfully divorced <@${dUser}>.` : "Something's not right here.. Maybe they already divorced you, or you already divorced them?",
+            content: divorced ? t("commands.divorce.done", `<@${dUser}>`) : t("commands.divorce.failed"),
         }));
     },
 });

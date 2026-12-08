@@ -1,3 +1,5 @@
+import { t } from "../i18n/index.ts";
+
 import type { PropsWithChildren } from "@kitajs/html";
 
 // kitajs doesn't escape children on its own, anything from a request needs safe
@@ -21,26 +23,28 @@ function Page({ title, children }: PropsWithChildren<{ title: string }>): JSX.El
 
 export function FeaturePage({ name, description }: { description: string | null; name: string }): JSX.Element {
     return (
-        <Page title={`Feature Description - ${name}`}>
-            {description === null ? <h1 safe>{`Unknown feature "${name}"`}</h1> : <h1>{description}</h1>}
+        <Page title={t("common.pages.featureTitle", name)}>
+            {description === null ? <h1 safe>{t("common.pages.unknownFeature", name)}</h1> : <h1>{description}</h1>}
         </Page>
     );
 }
 
 export function InviteDonePage(): JSX.Element {
     return (
-        <Page title="Maid Boye - Invite Done">
+        <Page title={t("common.pages.inviteTitle")}>
             <h2>
-                Thanks for inviting me! You can use
+                {t("common.pages.thanks")}
+                {" "}
                 <u>/help</u>
                 {" "}
-                in a server to see my commands.
+                {t("common.pages.thanksAfter")}
             </h2>
             <h2>
-                For support, join
-                <a href="/links/support">this</a>
+                {t("common.pages.support")}
                 {" "}
-                server.
+                <a href="/links/support">{t("common.pages.supportLink")}</a>
+                {" "}
+                {t("common.pages.supportAfter")}
             </h2>
         </Page>
     );

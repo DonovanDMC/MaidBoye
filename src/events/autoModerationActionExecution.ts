@@ -2,6 +2,7 @@ import { Guild } from "oceanic.js";
 import { AutoModerationTriggerTypes } from "oceanic.js";
 
 import { LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
 import { makeEmbed } from "../util/Embeds.ts";
@@ -14,18 +15,18 @@ export default defineEvent("autoModerationActionExecution", async function autoM
     if (!(guild instanceof Guild)) return;
     await sendLog(this, guild.id, LogEvents.AUTOMOD_ACTION_EXECUTION, async () => {
         const rule = execution.rule ?? guild.autoModerationRules.get(execution.ruleID) ?? await guild.getAutoModerationRule(execution.ruleID).catch(() => null);
-        const embed = makeEmbed(true).setTitle("Auto Moderation Action Executed").setColor(Colors.red)
-            .addField("Execution Info", [
-                `Action: ${automodAction(execution.action)}`,
-                `Rule: ${rule ? `**${rule.name}** (${rule.id})` : `**Unknown** (${execution.ruleID})`}`,
-                `Trigger Type: **${enumName(AutoModerationTriggerTypes, execution.ruleTriggerType)}**`,
-                `User: <@${user.id}> (${user.id})`,
-                ...(channel ? [`Channel: <#${channel.id}>`] : []),
+        const embed = makeEmbed(true).setTitle(t("logs.titles.autoModerationActionExecuted")).setColor(Colors.red)
+            .addField(t("logs.titles.executionInfo"), [
+                `${t("logs.labels.action")}: ${automodAction(execution.action)}`,
+                `${t("logs.labels.rule")}: ${rule ? `**${rule.name}** (${rule.id})` : `**Unknown** (${execution.ruleID})`}`,
+                `${t("logs.labels.triggerType")}: **${enumName(AutoModerationTriggerTypes, execution.ruleTriggerType)}**`,
+                `${t("logs.labels.user")}: <@${user.id}> (${user.id})`,
+                ...(channel ? [`${t("logs.labels.channel")}: <#${channel.id}>`] : []),
             ].join("\n"), false);
         // empty without the message content intent, and fields can't be empty
-        if (execution.content) embed.addField("Content", truncateWords(execution.content, 1024), false);
-        if (execution.matchedContent) embed.addField("Matched Content", truncateWords(execution.matchedContent, 1024), false);
-        if (execution.matchedKeyword) embed.addField("Matched Keyword", execution.matchedKeyword, false);
+        if (execution.content) embed.addField(t("logs.titles.content"), truncateWords(execution.content, 1024), false);
+        if (execution.matchedContent) embed.addField(t("logs.titles.matchedContent"), truncateWords(execution.matchedContent, 1024), false);
+        if (execution.matchedKeyword) embed.addField(t("logs.titles.matchedKeyword"), execution.matchedKeyword, false);
         return { embeds: embed.toJSON(true) };
     });
 });

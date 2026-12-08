@@ -2,6 +2,7 @@ import { type Guild, type Member } from "oceanic.js";
 
 import LogEvent, { LogEvents } from "../db/Models/LogEvent.ts";
 import Redis from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 
 import { makeEmbed } from "./Embeds.ts";
 
@@ -26,7 +27,7 @@ export async function trackJoin(client: MaidBoye, member: Member): Promise<void>
     if (used === undefined) return;
     for (const event of events) {
         await event.execute(client, {
-            embeds: makeEmbed(true, member).setTitle("Invite Tracking").setDescription(`${member.mention} joined using the invite **https://discord.gg/${used.code}**`).toJSON(true),
+            embeds: makeEmbed(true, member).setTitle(t("logs.inviteTracking")).setDescription(t("logs.joinedWith", member.mention, used.code)).toJSON(true),
         });
     }
 }

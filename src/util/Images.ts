@@ -13,6 +13,8 @@ import {
     type Uncached,
 } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 import Command, { type CommandInteraction, type ComponentInteraction } from "./cmd/Command.ts";
 import { Colors, Icons } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -35,7 +37,7 @@ export function isNSFW(channel: AnyInteractionChannel | Uncached | undefined): b
 }
 
 export function sourceRow(source: string): MessageActionRow {
-    return { type: ComponentTypes.ACTION_ROW, components: [{ type: ComponentTypes.BUTTON, label: "Image Source", style: ButtonStyles.LINK, url: source }] };
+    return { type: ComponentTypes.ACTION_ROW, components: [{ type: ComponentTypes.BUTTON, label: t("media.imageSource"), style: ButtonStyles.LINK, url: source }] };
 }
 
 const E621_BLACKLIST = ["animated", "young", "human", "humanoid", "comic", "urine", "feces", "bestiality", "vore", "inflation", "diaper"].map(tag => `-${tag}`).join(" ");
@@ -82,29 +84,29 @@ function yiffy(title: string, get: () => Promise<JSONResponse>): GenericImage {
 }
 
 const GENERIC: Record<string, GenericImage> = {
-    "birb": yiffy("Birb!", async () => Yiffy.images.animals.birb()),
-    "bunny": chewey("Bun-Bun!", async () => cheweyAPI().images.rabbit()),
-    "cat": chewey("kitty!", async () => cheweyAPI().images.cat()),
-    "dikdik": yiffy("Dik-Dik!", async () => Yiffy.images.animals.dikdik()),
-    "dog": chewey("Wool Woof!", async () => cheweyAPI().images.dog()),
-    "duck": chewey("Quack!", async () => cheweyAPI().images.duck()),
-    "fox": chewey("Screeeeee!", async () => cheweyAPI().images.fox()),
-    "koala": chewey("Koala!", async () => cheweyAPI().images.koala()),
-    "otter": chewey("Cuuuuute!", async () => cheweyAPI().images.otter()),
-    "owl": chewey("Hoot Hoot!", async () => cheweyAPI().images.owl()),
-    "panda": chewey("Panda!", async () => cheweyAPI().images.panda()),
-    "snek": chewey("Snek!", async () => cheweyAPI().images.snake()),
-    "turtle": chewey("Tortle!", async () => cheweyAPI().images.turtle()),
-    "wah": chewey("Wah!", async () => cheweyAPI().images["red-panda"]()),
-    "wolf": chewey("Wolf!", async () => cheweyAPI().images.wolf()),
-    "fursuit": yiffy("Fursuit!", async () => Yiffy.images.furry.fursuit()),
-    "fursuitbutt": yiffy("Fursuit Butt!", async () => Yiffy.images.furry.butts()),
-    "bulge": yiffy("Bulge!", async () => Yiffy.images.furry.bulge()),
-    "yiff.gay": yiffy("Gay Yiff!", async () => Yiffy.images.furry.yiff.gay()),
-    "yiff.straight": yiffy("Straight Yiff!", async () => Yiffy.images.furry.yiff.straight()),
-    "yiff.lesbian": yiffy("Lesbian Yiff!", async () => Yiffy.images.furry.yiff.lesbian()),
-    "yiff.gynomorph": yiffy("Gynomorph Yiff!", async () => Yiffy.images.furry.yiff.gynomorph()),
-    "yiff.andromorph": yiffy("Andromorph Yiff!", async () => Yiffy.images.furry.yiff.andromorph()),
+    "birb": yiffy(t("media.titles.birb"), async () => Yiffy.images.animals.birb()),
+    "bunny": chewey(t("media.titles.bunny"), async () => cheweyAPI().images.rabbit()),
+    "cat": chewey(t("media.titles.cat"), async () => cheweyAPI().images.cat()),
+    "dikdik": yiffy(t("media.titles.dikdik"), async () => Yiffy.images.animals.dikdik()),
+    "dog": chewey(t("media.titles.dog"), async () => cheweyAPI().images.dog()),
+    "duck": chewey(t("media.titles.duck"), async () => cheweyAPI().images.duck()),
+    "fox": chewey(t("media.titles.fox"), async () => cheweyAPI().images.fox()),
+    "koala": chewey(t("media.titles.koala"), async () => cheweyAPI().images.koala()),
+    "otter": chewey(t("media.titles.otter"), async () => cheweyAPI().images.otter()),
+    "owl": chewey(t("media.titles.owl"), async () => cheweyAPI().images.owl()),
+    "panda": chewey(t("media.titles.panda"), async () => cheweyAPI().images.panda()),
+    "snek": chewey(t("media.titles.snek"), async () => cheweyAPI().images.snake()),
+    "turtle": chewey(t("media.titles.turtle"), async () => cheweyAPI().images.turtle()),
+    "wah": chewey(t("media.titles.wah"), async () => cheweyAPI().images["red-panda"]()),
+    "wolf": chewey(t("media.titles.wolf"), async () => cheweyAPI().images.wolf()),
+    "fursuit": yiffy(t("media.titles.fursuit"), async () => Yiffy.images.furry.fursuit()),
+    "fursuitbutt": yiffy(t("media.titles.fursuitbutt"), async () => Yiffy.images.furry.butts()),
+    "bulge": yiffy(t("media.titles.bulge"), async () => Yiffy.images.furry.bulge()),
+    "yiff.gay": yiffy(t("media.titles.yiff.gay"), async () => Yiffy.images.furry.yiff.gay()),
+    "yiff.straight": yiffy(t("media.titles.yiff.straight"), async () => Yiffy.images.furry.yiff.straight()),
+    "yiff.lesbian": yiffy(t("media.titles.yiff.lesbian"), async () => Yiffy.images.furry.yiff.lesbian()),
+    "yiff.gynomorph": yiffy(t("media.titles.yiff.gynomorph"), async () => Yiffy.images.furry.yiff.gynomorph()),
+    "yiff.andromorph": yiffy(t("media.titles.yiff.andromorph"), async () => Yiffy.images.furry.yiff.andromorph()),
 };
 
 export async function sendGenericImage(interaction: CommandInteraction | ComponentInteraction, type: string): Promise<void> {
@@ -115,10 +117,10 @@ export async function sendGenericImage(interaction: CommandInteraction | Compone
     const content = {
         embeds: makeEmbed(true, interaction.user).setTitle(image.title).setImage(url).setColor(Colors.gold).toJSON(true),
         components: new ComponentBuilder<MessageActionRow>(3)
-            .addURLButton({ label: "Full Image", url: link })
-            .addURLButton({ disabled: source === undefined, label: "Source", url: source ?? "https://maid.gay" })
-            .addInteractionButton({ customID: State.new(interaction.user.id, "generic-image", "new").with("type", type).encode(), label: "New Image", style: ButtonColors.GREY })
-            .addInteractionButton({ customID: State.partialExit(), label: "Exit", style: ButtonColors.RED })
+            .addURLButton({ label: t("media.fullImage"), url: link })
+            .addURLButton({ disabled: source === undefined, label: t("media.source"), url: source ?? "https://maid.gay" })
+            .addInteractionButton({ customID: State.new(interaction.user.id, "generic-image", "new").with("type", type).encode(), label: t("media.newImage"), style: ButtonColors.GREY })
+            .addInteractionButton({ customID: State.partialExit(), label: t("common.buttons.exit"), style: ButtonColors.RED })
             .toJSON(),
     };
     await (interaction.type === InteractionTypes.APPLICATION_COMMAND ? interaction.reply(content) : interaction.editParent(content));

@@ -1,6 +1,7 @@
 import { AuditLogActionTypes, Base, Message } from "oceanic.js";
 
 import { LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 import { addBlame, findAuditLogEntry } from "../util/AuditLog.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
@@ -17,22 +18,22 @@ export default defineEvent("messageDeleteBulk", async function messageDeleteBulk
         // discord sends them in any order
         const sorted = messages.toSorted((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
         const text = [
-            "-- Begin Bulk Deletion Report --",
-            `Total Messages: ${messages.length}`,
-            `Server: ${guild?.name ?? "Unknown"} (${guildID})`,
-            `Channel: ${channel?.name ?? "Unknown"} (${first.channelID})`,
+            t("logs.bulk.begin"),
+            `${t("logs.labels.totalMessages")}: ${messages.length}`,
+            `${t("logs.labels.server")}: ${guild?.name ?? t("logs.values.unknown")} (${guildID})`,
+            `${t("logs.labels.channel")}: ${channel?.name ?? t("logs.values.unknown")} (${first.channelID})`,
             "",
-            "-- Begin Messages --",
-            ...sorted.map(msg => `[${Base.getCreatedAt(msg.id).toUTCString()}][${msg instanceof Message ? msg.author.tag : "Unknown Author"}]: ${msg instanceof Message ? msg.content || "[No Content]" : "[Unknown Content]"}`),
-            "-- End Messages --",
+            t("logs.bulk.messages"),
+            ...sorted.map(msg => `[${Base.getCreatedAt(msg.id).toUTCString()}][${msg instanceof Message ? msg.author.tag : t("logs.values.unknownAuthor")}]: ${msg instanceof Message ? msg.content || t("logs.values.noContent") : t("logs.unknownContent")}`),
+            t("logs.bulk.endMessages"),
             "",
-            "-- Begin Disclaimers --",
-            "* Messages sent before Maid Boye last started can't be shown.",
-            "* If you do not want bulk delete reports to be made, disable logging for Bulk Message Delete.",
-            "-- End Disclaimers --",
-            "-- End Bulk Deletion Report --",
+            t("logs.bulk.disclaimers"),
+            t("logs.bulk.notCached"),
+            t("logs.bulk.disable"),
+            t("logs.bulk.endDisclaimers"),
+            t("logs.bulk.end"),
         ].join("\n");
-        const embed = makeEmbed(true).setTitle("Bulk Message Deletion").setColor(Colors.red).setDescription([`Channel: <#${first.channelID}>`, `Total Deleted: **${messages.length}**`]);
+        const embed = makeEmbed(true).setTitle(t("logs.titles.bulkMessageDeletion")).setColor(Colors.red).setDescription([`${t("logs.labels.channel")}: <#${first.channelID}>`, `${t("logs.labels.totalDeleted")}: **${messages.length}**`]);
         addBlame(embed, await findAuditLogEntry(guild, AuditLogActionTypes.MESSAGE_BULK_DELETE, entry => entry.targetID === first.channelID));
         return { embeds: embed.toJSON(true), files: [{ name: "report.txt", contents: Buffer.from(text) }] };
     });

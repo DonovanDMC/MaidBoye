@@ -8,6 +8,7 @@ import DB from "../db/DB.ts";
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
 import Redis from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 
 import { Colors, emojis } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -77,14 +78,14 @@ export async function runEval(client: MaidBoye, msg: Message): Promise<boolean> 
     let out = raw ? String(result) : formatted, file: string | undefined;
     if (out.length >= 750) {
         file = out;
-        out = "see attached file";
+        out = t("developer.eval.attached");
     }
     await client.rest.channels.createMessage(msg.channelID, {
         embeds: makeEmbed(true, msg.author)
-            .setTitle(`Time Taken: ${time}`)
+            .setTitle(t("developer.eval.time", time))
             .setColor(result instanceof Error ? Colors.red : Colors.green)
-            .addField(`${emojis.default.in} Input`, `\`\`\`js\n${truncateWords(code, 750)}\`\`\``, false)
-            .addField(`${emojis.default.out} Output`, `\`\`\`js\n${out}\`\`\``, false)
+            .addField(`${emojis.default.in} ${t("developer.eval.input")}`, `\`\`\`js\n${truncateWords(code, 750)}\`\`\``, false)
+            .addField(`${emojis.default.out} ${t("developer.eval.output")}`, `\`\`\`js\n${out}\`\`\``, false)
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
             .addInteractionButton({ customID: State.new(msg.author.id, "eval", "trash").encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.trash, "default"), style: ButtonColors.RED })

@@ -3,6 +3,7 @@ import { ApplicationCommandOptionTypes, type InteractionContent, type MessageAct
 
 import GuildConfig, { ModlogSettingChoices, type ModlogSettingKeys, ModlogSettingNames } from "../../../db/Models/GuildConfig.ts";
 import ModLog from "../../../db/Models/ModLog.ts";
+import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -21,32 +22,31 @@ const DEFAULT_AVATAR = "https://cdn.discordapp.com/embed/avatars/0.png";
 export async function enableModlog(this: MaidBoye, interaction: { guildID: string; user: { mention: string } }, channel: string, webhook: Webhook): Promise<InteractionContent> {
     const gConfig = await GuildConfig.get(interaction.guildID);
     await gConfig.setModLog(webhook.id, webhook.token!, channel, webhook.applicationID === this.user.id);
-    const embed = makeEmbed(true).setTitle("ModLog Enabled").setDescription(`The modlog has been enabled in this channel by ${interaction.user.mention}.`);
+    const embed = makeEmbed(true).setTitle(t("commands.modlog.enabledTitle")).setDescription(t("commands.modlog.enabledBody", interaction.user.mention));
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);
-    return { content: `ModLog enabled in <#${channel}> via **${webhook.name ?? webhook.id}**.`, components: [] };
+    return { content: t("commands.modlog.enabled", channel, webhook.name ?? webhook.id), components: [] };
 }
 
-const caseOption = (verb: string): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.INTEGER, "case").setDescription(`The case to ${verb}`).setAutocomplete().setRequired();
+const caseOption = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.INTEGER, "case").setAutocomplete().setRequired();
 
 export default new Command(import.meta.url, "modlog")
-    .setDescription("Manage this server's modlog")
     .setPermissions("user", "MANAGE_GUILD")
     .setPermissions("bot", "MANAGE_CHANNELS", "MANAGE_WEBHOOKS")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "config").setDescription("Configure the modlog")
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "setup").setDescription("Set the webhook used for the modlog")
-            .addOption(new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setDescription("The channel to setup the modlog in. Defaults to the current channel.").setChannelTypes(TextableGuildChannelsWithoutThreadsTypes)))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "reset").setDescription("Reset the modlog configuration"))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "get").setDescription("Get the current modlog configuration"))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "set").setDescription("Set a modlog setting")
-            .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "setting").setDescription("The setting to edit. Administrators bypass all of these").setChoices(ModlogSettingChoices).setRequired())
-            .addOption(new Command.Option(ApplicationCommandOptionTypes.BOOLEAN, "value").setDescription("The value of the setting").setRequired())))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "edit-case").setDescription("Edit the reason of an existing case")
-        .addOption(caseOption("edit"))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "reason").setDescription("The new reason for the case").setMinMax(1, 500))
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.BOOLEAN, "reason-hidden").setDescription("If we should hide the reason from non-moderators (permission: MANAGE_GUILD)")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "delete-case").setDescription("Delete an existing case")
-        .addOption(caseOption("delete")))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, "config")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "setup")
+            .addOption(new Command.Option(ApplicationCommandOptionTypes.CHANNEL, "channel").setChannelTypes(TextableGuildChannelsWithoutThreadsTypes)))
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "reset"))
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "get"))
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "set")
+            .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "setting").setChoices(ModlogSettingChoices).setRequired())
+            .addOption(new Command.Option(ApplicationCommandOptionTypes.BOOLEAN, "value").setRequired())))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "edit-case")
+        .addOption(caseOption())
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "reason").setMinMax(1, 500))
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.BOOLEAN, "reason-hidden")))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "delete-case")
+        .addOption(caseOption()))
     .setOptionsParser(interaction => ({
         sub: interaction.data.options.getSubCommand<["config", "get" | "reset" | "set" | "setup"] | ["delete-case"] | ["edit-case"]>(true),
         channel: interaction.data.options.getChannel("channel") ?? null,
@@ -67,46 +67,46 @@ export default new Command(import.meta.url, "modlog")
             case "setup": {
                 const channel = channelOption ?? interaction.channel;
                 if (!isLockable(channel)) {
-                    await interaction.reply({ content: `H-hey! <#${channel.id}> is not a valid textable channel..` });
+                    await interaction.reply({ content: t("webhooks.badChannel", channel.id) });
                     return;
                 }
                 if (enabled) {
-                    await interaction.reply({ content: "H-hey! The modlog has already been set up. Reset it before changing it" });
+                    await interaction.reply({ content: t("commands.modlog.alreadySetUp") });
                     return;
                 }
                 const canManage = (channelOption && "appPermissions" in channelOption ? channelOption.appPermissions : interaction.appPermissions).has("MANAGE_WEBHOOKS");
                 const picker = await webhookPicker(this, interaction.user.id, "modlog", channel.id, canManage);
-                await interaction.reply(picker ?? { content: "H-hey! This channel has the maximum amount of webhooks (**15**), and none of them are usable by us. Keep in mind we can't use webhooks created by other bots. Delete some of them and try again." });
+                await interaction.reply(picker ?? { content: t("webhooks.noRoom") });
                 return;
             }
             case "reset": {
                 if (!enabled) {
-                    await interaction.reply({ content: "H-hey! The modlog is not enabled.." });
+                    await interaction.reply({ content: t("commands.modlog.notEnabled") });
                     return;
                 }
                 const hook = webhook && gConfig.settings.modlogWebhookManaged ? await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null) : null;
                 if (hook === null) {
                     await gConfig.resetModLog();
-                    await interaction.reply({ content: "The modlog has been reset." });
+                    await interaction.reply({ content: t("commands.modlog.reset") });
                     return;
                 }
                 await interaction.reply({
                     embeds: makeEmbed(true, interaction.user)
-                        .setTitle("Delete Webhook")
-                        .setDescription(`The webhook **${hook.name ?? hook.id}** that was used for the modlog is managed by us, would you like to delete it?`)
+                        .setTitle(t("webhooks.deleteTitle"))
+                        .setDescription(t("webhooks.delete", hook.name ?? hook.id, "modlog"))
                         .setThumbnail(hook.avatarURL() ?? DEFAULT_AVATAR)
                         .toJSON(true),
                     components: new ComponentBuilder<MessageActionRow>()
-                        .addInteractionButton({ customID: State.new(interaction.user.id, "modlog", "reset").with("hook", hook.id).encode(), label: "Yes", style: ButtonColors.GREEN })
-                        .addInteractionButton({ customID: State.new(interaction.user.id, "modlog", "reset").with("hook", null).encode(), label: "No", style: ButtonColors.BLURPLE })
-                        .addInteractionButton({ customID: State.cancel(interaction.user.id), label: "Cancel", style: ButtonColors.RED })
+                        .addInteractionButton({ customID: State.new(interaction.user.id, "modlog", "reset").with("hook", hook.id).encode(), label: t("common.buttons.yes"), style: ButtonColors.GREEN })
+                        .addInteractionButton({ customID: State.new(interaction.user.id, "modlog", "reset").with("hook", null).encode(), label: t("common.buttons.no"), style: ButtonColors.BLURPLE })
+                        .addInteractionButton({ customID: State.cancel(interaction.user.id), label: t("common.buttons.cancel"), style: ButtonColors.RED })
                         .toJSON(),
                 });
                 return;
             }
             case "get": {
                 if (!enabled || !webhook) {
-                    await interaction.reply({ content: "H-hey! The modlog isn't enabled in this server.." });
+                    await interaction.reply({ content: t("commands.modlog.notEnabled") });
                     return;
                 }
                 const hook = await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null);
@@ -117,12 +117,12 @@ export default new Command(import.meta.url, "modlog")
                 };
                 await interaction.reply({
                     embeds: makeEmbed(true, interaction.user)
-                        .setTitle("Modlog Configuration")
+                        .setTitle(t("commands.modlog.configTitle"))
                         .setDescription([
-                            `Channel: <#${webhook.channelID}>`,
-                            `Webhook: ${hook ? `**${hook.name ?? hook.id}**` : "Unknown"}`,
-                            "**Settings**:",
-                            ...(Object.entries(ModlogSettingNames) as Array<[ModlogSetting, string]>).map(([key, name]) => `${emojis.default.dot} ${name}: ${on[key] ? "Enabled" : "Disabled"}`),
+                            t("webhooks.channel", webhook.channelID),
+                            t("webhooks.webhook", hook ? hook.name ?? hook.id : null),
+                            t("commands.modlog.settings"),
+                            ...(Object.entries(ModlogSettingNames) as Array<[ModlogSetting, string]>).map(([key, name]) => t("commands.modlog.setting", emojis.default.dot, name, on[key])),
                         ].join("\n"))
                         .setThumbnail(hook?.avatarURL() ?? DEFAULT_AVATAR)
                         .toJSON(true),
@@ -131,47 +131,47 @@ export default new Command(import.meta.url, "modlog")
             }
             case "set": {
                 if (!enabled) {
-                    await interaction.reply({ content: "H-hey! The modlog isn't enabled in this server, so settings can't be changed." });
+                    await interaction.reply({ content: t("commands.modlog.cantSet") });
                     return;
                 }
                 if (setting === null || value === null || !(setting in ModlogSettingNames)) {
-                    await interaction.reply({ content: "H-hey! That isn't a valid setting.." });
+                    await interaction.reply({ content: t("commands.modlog.badSetting") });
                     return;
                 }
                 await gConfig.setSetting(setting, value);
-                await interaction.reply({ content: `The setting **${ModlogSettingNames[setting]}** has been ${value ? "enabled" : "disabled"}.` });
+                await interaction.reply({ content: t("commands.modlog.set", ModlogSettingNames[setting], value) });
                 return;
             }
             case "edit-case": {
                 if (!enabled || !webhook) {
-                    await interaction.reply({ content: "H-hey! The modlog isn't enabled in this server, so cases can't be edited" });
+                    await interaction.reply({ content: t("commands.modlog.cantEdit") });
                     return;
                 }
                 if (!admin && !gConfig.modlog.caseEditingEnabled) {
-                    await interaction.reply({ content: "H-hey! Case editing is disabled in this server" });
+                    await interaction.reply({ content: t("commands.modlog.editingDisabled") });
                     return;
                 }
                 if (reason === undefined && reasonHidden === undefined) {
-                    await interaction.reply({ content: "H-hey! You need to provide something to edit.." });
+                    await interaction.reply({ content: t("commands.modlog.nothingToEdit") });
                     return;
                 }
                 if (reasonHidden !== undefined && !admin) {
-                    await interaction.reply({ content: "H-hey! You must be an administrator to edit that on existing cases." });
+                    await interaction.reply({ content: t("commands.modlog.adminToEdit") });
                     return;
                 }
                 const modCase = await ModLog.getCase(interaction.guildID, caseID!);
                 if (!modCase || modCase.deleted) {
-                    await interaction.reply({ content: modCase ? "H-hey! That case has been deleted.." : "H-hey! I couldn't find that case.." });
+                    await interaction.reply({ content: modCase ? t("commands.modlog.caseDeleted") : t("commands.modlog.caseNotFound") });
                     return;
                 }
                 if (reason !== undefined) {
                     // admins too, an edit would look like it came from us
                     if (modCase.blameID === null || modCase.blameID === this.user.id) {
-                        await interaction.reply({ content: "The reason for cases relating to automatic actions cannot be edited." });
+                        await interaction.reply({ content: t("commands.modlog.automatic") });
                         return;
                     }
                     if (!admin && modCase.blameID !== interaction.member.id && !gConfig.modlog.modifyOthersCasesEnabled) {
-                        await interaction.reply({ content: "H-hey! You can't edit cases that aren't yours" });
+                        await interaction.reply({ content: t("commands.modlog.notYoursEdit") });
                         return;
                     }
                 }
@@ -181,41 +181,41 @@ export default new Command(import.meta.url, "modlog")
                 const message = await modCase.getMessage(this);
                 if (message?.webhookID === webhook.id && message.embeds[0]) {
                     const old = message.embeds[0];
-                    const footer = (old.footer?.text ?? "").replace(" | Reason Hidden", "") + (hidden ? " | Reason Hidden" : "");
+                    const footer = (old.footer?.text ?? "").replace(t("modlog.hiddenFooter"), "") + (hidden ? t("modlog.hiddenFooter") : "");
                     const description = (old.description ?? "").split("\n")
-                        .filter(line => !line.startsWith("Last Edit"))
-                        .map(line => line.startsWith("Reason: ") ? `Reason: **${hidden ? "[HIDDEN]" : newReason ?? "None Provided"}**` : line);
-                    description.push(`Last Edit: by <@${interaction.user.id}> at ${discordTime(Date.now(), "f")}`);
+                        .filter(line => !line.startsWith(t("commands.modlog.lastEditPrefix")))
+                        .map(line => line.startsWith(t("modlog.reasonPrefix")) ? t("modlog.reason", `**${hidden ? t("modlog.hidden") : newReason ?? t("common.noReason")}**`) : line);
+                    description.push(t("commands.modlog.lastEdit", interaction.user.id, discordTime(Date.now(), "f")));
                     messageUpdated = await this.rest.webhooks.editMessage(webhook.id, webhook.token, message.id, {
                         embeds: makeEmbed(false, undefined, old).setDescription(description.join("\n")).setFooter(footer, old.footer?.iconURL).toJSON(true),
                     }).then(() => true, () => false);
                 }
                 await modCase.edit({ updated_by: interaction.user.id, reason: newReason, reason_hidden: hidden });
-                await interaction.reply({ content: `Case #${caseID!} has been updated.${messageUpdated ? "" : " Due to a lookup failure, the modlog message has not been edited."}` });
+                await interaction.reply({ content: t("commands.modlog.updated", caseID!, messageUpdated) });
                 return;
             }
             case "delete-case": {
                 if (!enabled || !webhook) {
-                    await interaction.reply({ content: "H-hey! The modlog isn't enabled in this server, so cases can't be deleted" });
+                    await interaction.reply({ content: t("commands.modlog.cantDelete") });
                     return;
                 }
                 if (!admin && !gConfig.modlog.caseDeletingEnabled) {
-                    await interaction.reply({ content: "H-hey! Case deleting is disabled in this server" });
+                    await interaction.reply({ content: t("commands.modlog.deletingDisabled") });
                     return;
                 }
                 const modCase = await ModLog.getCase(interaction.guildID, caseID!);
                 if (!modCase || modCase.deleted) {
-                    await interaction.reply({ content: modCase ? "H-hey! That case has been deleted.." : "H-hey! I couldn't find that case.." });
+                    await interaction.reply({ content: modCase ? t("commands.modlog.caseDeleted") : t("commands.modlog.caseNotFound") });
                     return;
                 }
                 if (!admin && modCase.blameID !== interaction.member.id && !gConfig.modlog.modifyOthersCasesEnabled) {
-                    await interaction.reply({ content: "H-hey! You can't delete cases that aren't yours" });
+                    await interaction.reply({ content: t("commands.modlog.notYoursDelete") });
                     return;
                 }
                 const message = await modCase.getMessage(this);
                 const messageDeleted = message?.webhookID === webhook.id && await this.rest.webhooks.deleteMessage(webhook.id, webhook.token, message.id).then(() => true, () => false);
                 await modCase.edit({ updated_by: interaction.user.id, deleted: true });
-                await interaction.reply({ content: `Case #${caseID!} has been deleted.${messageDeleted ? "" : " Due to a lookup failure, the modlog message has not been deleted."}` });
+                await interaction.reply({ content: t("commands.modlog.deleted", caseID!, messageDeleted) });
             }
         }
     });

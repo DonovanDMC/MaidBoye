@@ -1,5 +1,6 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 
+import { t } from "../../../i18n/index.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { prntsc } from "../../../util/req/Prntsc.ts";
@@ -9,25 +10,24 @@ import type { InteractionContent, MessageActionRow, User } from "oceanic.js";
 
 export async function prntscMessage(user: User): Promise<InteractionContent> {
     const image = await prntsc();
-    if (image === null) return { content: "H-hey! I couldn't find a screenshot this time.. Try again?", embeds: [], components: [], attachments: [] };
+    if (image === null) return { content: t("commands.prntsc.notFound"), embeds: [], components: [], attachments: [] };
     return {
         content: "",
         embeds: makeEmbed(true, user)
             .setImage(`attachment://${image.name}`)
             .setURL(image.link)
-            .setDescription(`${image.link}\nWe are not responsible for the contents of this message. The code is randomly generated.`)
+            .setDescription(t("commands.prntsc.body", image.link))
             .toJSON(true),
         files: [{ name: image.name, contents: image.file }],
         attachments: [{ id: 0 }],
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: State.new(user.id, "prntsc", "new").encode(), label: "New Image", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: State.exit(user.id), label: "Exit", style: ButtonColors.RED })
+            .addInteractionButton({ customID: State.new(user.id, "prntsc", "new").encode(), label: t("commands.prntsc.newImage"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: State.exit(user.id), label: t("common.buttons.exit"), style: ButtonColors.RED })
             .toJSON(),
     };
 }
 
 export default new Command(import.meta.url, "prntsc")
-    .setDescription("Get a random screenshot from prnt.sc")
     .setRestrictions("nsfw")
     .setCooldown(3e3)
     .setExecutor(async function (interaction) {

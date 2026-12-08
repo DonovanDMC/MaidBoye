@@ -3,6 +3,7 @@ import { AuditLogActionTypes, Message } from "oceanic.js";
 import { LogEvents } from "../db/Models/LogEvent.ts";
 import ModLog from "../db/Models/ModLog.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
+import { t } from "../i18n/index.ts";
 import { addBlame, findAuditLogEntry } from "../util/AuditLog.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
@@ -31,10 +32,10 @@ export default defineEvent("messageDelete", async function messageDeleteEvent(me
 
     await sendLog(this, guild, LogEvents.MESSAGE_DELETE, async () => {
         const embed = makeEmbed(true, message.author)
-            .setTitle("Message Deleted")
+            .setTitle(t("logs.titles.messageDeleted"))
             .setColor(Colors.red)
             .setDescription(`In <#${message.channelID}>`)
-            .addField("Content", truncate(message.content || "[No Content]", 1000), false);
+            .addField(t("logs.titles.content"), truncate(message.content || t("logs.values.noContent"), 1000), false);
         addBlame(embed, await findAuditLogEntry(message.guild, AuditLogActionTypes.MESSAGE_DELETE, entry => entry.targetID === message.author.id && entry.options?.channelID === message.channelID));
         return { embeds: embed.toJSON(true) };
     });

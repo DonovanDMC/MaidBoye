@@ -1,5 +1,6 @@
 import { type ExecuteWebhookOptions } from "oceanic.js";
 
+import { t } from "../../i18n/index.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { readableConstant } from "../../util/Strings.ts";
 import DB from "../DB.ts";
@@ -97,10 +98,10 @@ export const LogCategoriesChoices = Object.keys(LogCategories).map(category => (
 
 export const LoggingFailures = new WebhookFailures<LogEvent>({
     name: "LoggingWebhookFailures",
-    title: "Logging Disabled",
+    title: t("commands.logging.failureTitle"),
     total: 5,
     window: 6 * 60 * 60 * 1000,
-    describe: (log): string => `Logging of the event "${readableConstant(LogEvents[log.event])}"`,
+    describe: (log): string => t("commands.logging.failure", readableConstant(LogEvents[log.event])),
     disable: async (log): Promise<boolean> => log.delete(),
 });
 

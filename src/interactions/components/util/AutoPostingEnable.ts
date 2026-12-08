@@ -1,4 +1,5 @@
 import AutoPostingEntry from "../../../db/Models/AutoPostingEntry.ts";
+import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
@@ -11,7 +12,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
     location: ValidLocation.GUILD,
     async handle(interaction, { entry: id }) {
         if (!interaction.member.permissions.has("MANAGE_GUILD")) {
-            await interaction.editParent(replaceContent({ content: `H-hey! You need the **${PermissionsByName.MANAGE_GUILD}** permission..` }));
+            await interaction.editParent(replaceContent({ content: t("common.needPermission", PermissionsByName.MANAGE_GUILD) }));
             return;
         }
         if (id === "all") {
@@ -24,12 +25,12 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
                     skipped++;
                 }
             }
-            await interaction.editParent(replaceContent({ content: `Enabled **${enabled}** autoposting entries.${skipped === 0 ? "" : `\n**${skipped}** ${skipped === 1 ? "entry" : "entries"} couldn't be enabled, enable them one at a time to see why.`}` }));
+            await interaction.editParent(replaceContent({ content: t("commands.autoposting.enabledAll", enabled, skipped) }));
             return;
         }
         const entry = await getEntry(interaction.guildID, id);
         if (entry === null) {
-            await interaction.editParent(replaceContent({ content: "H-hey! That entry doesn't exist anymore.." }));
+            await interaction.editParent(replaceContent({ content: t("commands.autoposting.gone") }));
             return;
         }
         const error = await enableError(this, entry);
@@ -38,6 +39,6 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             return;
         }
         await entry.enable();
-        await interaction.editParent(replaceContent({ content: `Enabled autoposting of ${describeEntry(entry)}.` }));
+        await interaction.editParent(replaceContent({ content: t("commands.autoposting.enabledOne", describeEntry(entry)) }));
     },
 });

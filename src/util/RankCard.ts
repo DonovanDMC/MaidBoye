@@ -1,6 +1,8 @@
 import { createCanvas, GlobalFonts, type Image, loadImage, type SKRSContext2D } from "@napi-rs/canvas";
 import { UserFlags } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 import { getFlags } from "./Bits.ts";
 import { Colors, emojis } from "./Constants.ts";
 import { getLogger } from "./Logger.ts";
@@ -131,11 +133,11 @@ export async function createRankCard({ rank, total, user, xp }: RankCardOptions)
 
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "32px \"Noto Sans Bold\"";
-    const level = `Level ${xp.level}`;
+    const level = t("commands.rank.level", xp.level);
     ctx.fillText(level, textX, 185);
     ctx.fillStyle = "#B9BBBE";
     ctx.font = "24px \"Noto Sans\"";
-    const rankText = rank === null ? "Unranked" : `Rank #${rank.toLocaleString()} of ${total.toLocaleString()}`;
+    const rankText = rank === null ? t("commands.rank.unranked") : t("commands.rank.rankOf", rank, total);
     ctx.fillText(rankText, textX + ctx.measureText(level).width + 50, 185);
 
     const barY = 205, barHeight = 30, required = xp.leftover + xp.needed;

@@ -1,12 +1,12 @@
 import { ApplicationCommandOptionTypes } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 
 export default new Command(import.meta.url, "russianroulette")
-    .setDescription("Play russian roulette")
     .setValidLocation(ValidLocation.GUILD)
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "bullets").setDescription("The total bullets in the chamber").setMinMax(1, 6))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "bullets").setMinMax(1, 6))
     .setOptionsParser(interaction => ({ bullets: interaction.data.options.getInteger("bullets") ?? 3 }))
     .setExecutor(async function (interaction, { bullets }) {
-        await interaction.reply({ content: `You ${Math.floor(Math.random() * 6) < bullets ? "died.." : "lived!"}` });
+        await interaction.reply({ content: Math.floor(Math.random() * 6) < bullets ? t("commands.russianroulette.died") : t("commands.russianroulette.lived") });
     });

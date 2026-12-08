@@ -1,6 +1,7 @@
 import { AuditLogActionTypes, Invite } from "oceanic.js";
 
 import { LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 import { addBlame, findAuditLogEntry, hasChange } from "../util/AuditLog.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
@@ -15,7 +16,7 @@ export default defineEvent("inviteDelete", async function inviteDeleteEvent(invi
     await trackDelete(guild, invite.code);
     await sendLog(this, guild, LogEvents.INVITE_DELETE, async () => {
         const info = invite instanceof Invite ? invite : { channelID: invite.channel?.id ?? null, code: invite.code };
-        const embed = makeEmbed(true).setTitle("Invite Deleted").setColor(Colors.red).addField("Invite Info", inviteInfo(info), false);
+        const embed = makeEmbed(true).setTitle(t("logs.titles.inviteDeleted")).setColor(Colors.red).addField(t("logs.titles.inviteInfo"), inviteInfo(info), false);
         addBlame(embed, await findAuditLogEntry(this.guilds.get(guild), AuditLogActionTypes.INVITE_DELETE, entry => hasChange(entry, "code", invite.code)));
         return { embeds: embed.toJSON(true) };
     });

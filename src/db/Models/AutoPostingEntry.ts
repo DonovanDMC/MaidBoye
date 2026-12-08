@@ -2,6 +2,7 @@ import { EmbedBuilder } from "@oceanicjs/builders";
 import { type AnyTextableGuildChannelWithoutThreads, type ExecuteWebhookOptions } from "oceanic.js";
 
 import Config from "../../config/Config.ts";
+import { t } from "../../i18n/index.ts";
 import { Colors, Icons } from "../../util/Constants.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { getLogger } from "../../util/Logger.ts";
@@ -67,13 +68,7 @@ export enum AutoPostingStatus {
     WEBHOOK_DELETED = 3,
     REPEATED_FAILURES = 4,
 }
-export const AutoPostingStatusNames: Record<AutoPostingStatus, string> = {
-    [AutoPostingStatus.ENABLED]: "Enabled",
-    [AutoPostingStatus.DISABLED]: "Disabled (Manually)",
-    [AutoPostingStatus.FAILED_NSFW_CHECK]: "Disabled (Failed NSFW Check)",
-    [AutoPostingStatus.WEBHOOK_DELETED]: "Disabled (Webhook Deleted)",
-    [AutoPostingStatus.REPEATED_FAILURES]: "Disabled (Repeated Failures)",
-};
+export const autoPostingStatusName = (status: AutoPostingStatus): string => t(`commands.autoposting.statuses.${AutoPostingStatus[status] as keyof typeof AutoPostingStatus}`);
 export const AutoPostingNSFW = [
     AutoPostingTypes.BULGE_YIFF,
     AutoPostingTypes.ANDROMORPH_YIFF,
@@ -91,7 +86,7 @@ export const AutoPostingCategories = {
     FURRY_NSFW: AutoPostingNSFW,
 };
 export const AutoPostingCategoryChoices = Object.keys(AutoPostingCategories).map(category => ({
-    name: category === "FURRY_NSFW" ? "Furry NSFW" : readableConstant(category),
+    name: t(`commands.autoposting.categories.${category as keyof typeof AutoPostingCategories}`),
     value: category,
 }));
 export const ValidAutoPostingTimes: ReadonlyArray<number> = Config.development ? [1, 5, 10, 15, 30, 60] : [5, 10, 15, 30, 60];
@@ -99,10 +94,10 @@ export type AutoPostingTime = 1 | 5 | 10 | 15 | 30 | 60;
 
 export const AutoPostingFailures = new WebhookFailures<AutoPostingEntry>({
     name: "AutoPostingWebhookFailures",
-    title: "Auto Posting Disabled",
+    title: t("commands.autoposting.failureTitle"),
     total: 3,
     window: 24 * 60 * 60 * 1000,
-    describe: (entry): string => `Autoposting of "${readableConstant(AutoPostingTypes[entry.type])}"`,
+    describe: (entry): string => t("commands.autoposting.failure", entry.typeName),
     disable: async (entry): Promise<AutoPostingEntry> => entry.disable(AutoPostingStatus.REPEATED_FAILURES),
 });
 
@@ -209,10 +204,10 @@ export default class AutoPostingEntry {
         if (!channel.nsfw) {
             await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
                 embeds: new EmbedBuilder()
-                    .setTitle("AutoPosting Disabled")
+                    .setTitle(t("commands.autoposting.nsfwTitle"))
                     .setTimestamp(new Date().toISOString())
                     .setAuthor("Maid Boye", Icons.bot)
-                    .setDescription(`AutoPosting of "${this.typeName}" has been disabled because this channel is not NSFW.`)
+                    .setDescription(t("commands.autoposting.nsfwDisabled", this.typeName))
                     .setColor(Colors.gold)
                     .toJSON(true),
             }).catch(() => null);

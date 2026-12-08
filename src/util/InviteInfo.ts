@@ -1,20 +1,22 @@
 import { InviteTargetTypes, type Invite } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 import { enumName } from "./Names.ts";
 import { ms } from "./Time.ts";
 
 export function inviteInfo(invite: Invite | { channelID: string | null; code: string }): string {
-    const lines = [`Channel: ${invite.channelID ? `<#${invite.channelID}>` : "**Unknown**"}`, `Code: **${invite.code}**`];
+    const lines = [`${t("logs.labels.channel")}: ${invite.channelID ? `<#${invite.channelID}>` : t("logs.values.unknownBold")}`, `${t("logs.labels.code")}: **${invite.code}**`];
     if (!("type" in invite)) return lines.join("\n");
-    const user = (u: Invite["inviter"]): string => (u ? `**${u.tag}** (<@${u.id}>)` : "**None**");
+    const user = (u: Invite["inviter"]): string => (u ? `**${u.tag}** (<@${u.id}>)` : t("logs.values.noneBold"));
     return [
         ...lines,
-        `Inviter: ${invite.inviter === undefined ? "**Unknown**" : user(invite.inviter)}`,
-        `Expire After: **${!invite.maxAge ? "Never" : ms(invite.maxAge * 1000, { words: true })}**`,
-        `Max Uses: **${invite.maxUses === undefined || invite.maxUses === 0 ? "Unlimited" : invite.maxUses}**`,
-        `Target Application: **${invite.targetApplication?.name ?? "None"}**`,
-        `Target Type: **${invite.targetType === undefined ? "None" : enumName(InviteTargetTypes, invite.targetType)}**`,
-        `Target User: ${user(invite.targetUser)}`,
-        `Temporary: **${invite.temporary ? "Yes" : "No"}**`,
+        `${t("logs.labels.inviter")}: ${invite.inviter === undefined ? t("logs.values.unknownBold") : user(invite.inviter)}`,
+        `${t("logs.labels.expireAfter")}: **${!invite.maxAge ? t("logs.values.never") : ms(invite.maxAge * 1000, { words: true })}**`,
+        `${t("logs.labels.maxUses")}: **${invite.maxUses === undefined || invite.maxUses === 0 ? t("logs.values.unlimited") : invite.maxUses}**`,
+        `${t("logs.labels.targetApplication")}: **${invite.targetApplication?.name ?? t("logs.values.none")}**`,
+        `${t("logs.labels.targetType")}: **${invite.targetType === undefined ? t("logs.values.none") : enumName(InviteTargetTypes, invite.targetType)}**`,
+        `${t("logs.labels.targetUser")}: ${user(invite.targetUser)}`,
+        `${t("logs.labels.temporary")}: **${invite.temporary ? "Yes" : "No"}**`,
     ].join("\n");
 }

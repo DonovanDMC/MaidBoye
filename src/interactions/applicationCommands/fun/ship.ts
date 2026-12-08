@@ -1,5 +1,6 @@
 import { ApplicationCommandOptionTypes } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -16,9 +17,8 @@ function imageFor(percent: number): string {
 }
 
 export default new Command(import.meta.url, "ship")
-    .setDescription("Ship two people")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "first").setDescription("The first user to ship (none for me)"))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "second").setDescription("The second user to ship (none for you)"))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "first"))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "second"))
     .setOptionsParser(interaction => ({ first: interaction.data.options.getUser("first"), second: interaction.data.options.getUser("second") }))
     .setExecutor(async function (interaction, options) {
         let first = options.first ?? this.user, second = options.second;
@@ -35,8 +35,8 @@ export default new Command(import.meta.url, "ship")
         ]);
         await interaction.reply({
             embeds: makeEmbed(true, interaction.user)
-                .setTitle("Shipping")
-                .setDescription(`Shipping <@${first.id}> and <@${second.id}>\n**${percent}%** - ${name}`)
+                .setTitle(t("commands.ship.title"))
+                .setDescription(t("commands.ship.body", first.id, second.id, percent, name))
                 .setFooter(emojis.default.blueHeart)
                 .setImage("attachment://ship.png")
                 .toJSON(true),

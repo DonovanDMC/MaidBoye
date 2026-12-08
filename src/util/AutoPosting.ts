@@ -2,6 +2,7 @@ import { EmbedBuilder } from "@oceanicjs/builders";
 import { ChannelTypes } from "oceanic.js";
 
 import AutoPostingEntry, { type AutoPostingTime, AutoPostingTypes, ValidAutoPostingTimes } from "../db/Models/AutoPostingEntry.ts";
+import { t } from "../i18n/index.ts";
 
 import { Colors, Icons } from "./Constants.ts";
 import { getLogger } from "./Logger.ts";
@@ -12,40 +13,6 @@ import type MaidBoye from "../Client.ts";
 import type { JSONResponse, StringCategories } from "yiffy";
 
 const log = getLogger("AutoPosting");
-
-const Titles: Record<AutoPostingTypes, string> = {
-    [AutoPostingTypes.BIRB]: "Birb!",
-    [AutoPostingTypes.BLEP]: "Blep!",
-    [AutoPostingTypes.BUNNY]: "Bunny!",
-    [AutoPostingTypes.CAT]: "Meow!",
-    [AutoPostingTypes.DIKDIK]: "Dik-Dik!",
-    [AutoPostingTypes.DOG]: "Woof!",
-    [AutoPostingTypes.DUCK]: "Quack!",
-    [AutoPostingTypes.FOX]: "Screeeeee!",
-    [AutoPostingTypes.KOALA]: "Koala!",
-    [AutoPostingTypes.OTTER]: "Cuuuute!",
-    [AutoPostingTypes.OWL]: "Hoot Hoot!",
-    [AutoPostingTypes.PANDA]: "Panda!",
-    [AutoPostingTypes.SNEK]: "Snek!",
-    [AutoPostingTypes.TURTLE]: "Turtle!",
-    [AutoPostingTypes.RED_PANDA]: "Wah!",
-    [AutoPostingTypes.WOLF]: "*Snarl*",
-    [AutoPostingTypes.BOOP]: "Boop!",
-    [AutoPostingTypes.CUDDLE]: "Awww!",
-    [AutoPostingTypes.FLOP]: "Flop!",
-    [AutoPostingTypes.FURSUIT]: "Fursuit!",
-    [AutoPostingTypes.HOLD]: "Gotchu!",
-    [AutoPostingTypes.HOWL]: "Awooo!",
-    [AutoPostingTypes.HUG]: "Hug!",
-    [AutoPostingTypes.KISS]: "Smooch!",
-    [AutoPostingTypes.LICK]: "Lickies!",
-    [AutoPostingTypes.BULGE_YIFF]: "Bulge!",
-    [AutoPostingTypes.ANDROMORPH_YIFF]: "Andromorph Yiff!",
-    [AutoPostingTypes.GAY_YIFF]: "Gay Yiff!",
-    [AutoPostingTypes.GYNOMORPH_YIFF]: "Gynomorph Yiff!",
-    [AutoPostingTypes.LESBIAN_YIFF]: "Lesbian Yiff!",
-    [AutoPostingTypes.STRAIGHT_YIFF]: "Straight Yiff!",
-};
 
 const YiffyCategories: Partial<Record<AutoPostingTypes, StringCategories>> = {
     [AutoPostingTypes.BIRB]: "animals.birb",
@@ -132,13 +99,13 @@ async function post(client: MaidBoye, entry: AutoPostingEntry, bulk: Bulk): Prom
     // webhooks can't have components, so the links are in the description
     const messageID = await entry.execute(client, {
         embeds: new EmbedBuilder()
-            .setTitle(Titles[entry.type])
-            .setFooter("Automatically Posted")
+            .setTitle(t(`media.autoposting.${AutoPostingTypes[entry.type] as keyof typeof AutoPostingTypes}`))
+            .setFooter(t("media.autoPosted"))
             .setTimestamp(new Date().toISOString())
             .setImage(image.url)
             .setAuthor(image.api, Icons.bot)
             .setColor(Colors.gold)
-            .setDescription([`[[Full Image](${image.viewURL})]`, ...image.sources.map(sourceLink).filter(link => link !== null)])
+            .setDescription([`[[${t("media.fullImage")}](${image.viewURL})]`, ...image.sources.map(sourceLink).filter(link => link !== null)])
             .toJSON(true),
     });
     if (messageID !== null) await crosspost(client, entry.channelID, messageID);

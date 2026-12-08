@@ -2,19 +2,20 @@ import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
 
 import { MAX_TAGS, type Tag } from "../../../db/Models/GuildConfig.ts";
+import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction, ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { plural, truncateWords } from "../../../util/Strings.ts";
+import { truncateWords } from "../../../util/Strings.ts";
 
 import type MaidBoye from "../../../Client.ts";
 import type GuildConfig from "../../../db/Models/GuildConfig.ts";
 
 const PER_PAGE = 10;
 const MAX_CONTENT = 750;
-const NOT_ALLOWED = "H-hey! You don't have permission to do that..";
+const NOT_ALLOWED = t("commands.tag.notAllowed");
 
 // old tags could be made with capitals
 export function findTag(gConfig: GuildConfig, name: string): string | undefined {
@@ -26,16 +27,13 @@ async function describeTag(client: MaidBoye, name: string, tag: Tag, position: n
     const creator = await client.getUser(tag.createdBy);
     const modifier = tag.modifiedBy === null ? null : await client.getUser(tag.modifiedBy);
     return [
-        `#${position} - \`${name}\``,
-        `Created By: ${creator?.tag ?? `<@${tag.createdBy}>`}`,
-        `Created At: ${discordTime(tag.createdAt)}`,
-        ...(withContent ? ["Content:", truncateWords(tag.content, MAX_CONTENT)] : []),
+        t("commands.tag.info", position, name, creator?.tag ?? `<@${tag.createdBy}>`, discordTime(tag.createdAt)),
+        ...(withContent ? [t("commands.tag.content"), truncateWords(tag.content, MAX_CONTENT)] : []),
         ...(tag.modifiedAt !== null && tag.modifiedBy !== null && tag.previousContent !== null ? [
             "",
-            "-- Last Modification --",
-            `Modified By: ${modifier === null ? tag.modifiedBy : `**${modifier.tag}** (<@${modifier.id}>)`}`,
-            `Modified At: ${discordTime(tag.modifiedAt)}`,
-            ...(withContent ? ["Previous Content:", truncateWords(tag.previousContent, MAX_CONTENT)] : []),
+            t("commands.tag.lastModified"),
+            t("commands.tag.modified", modifier === null ? tag.modifiedBy : `**${modifier.tag}** (<@${modifier.id}>)`, discordTime(tag.modifiedAt)),
+            ...(withContent ? [t("commands.tag.previousContent"), truncateWords(tag.previousContent, MAX_CONTENT)] : []),
         ] : []),
     ].join("\n");
 }
@@ -49,37 +47,36 @@ export async function getPage(this: MaidBoye, interaction: CommandInteraction<Va
     const nav = (to: number): string => State.new(interaction.user.id, "tag", "nav").with("page", to).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setDescription(descriptions.join("\n\n") || "This server doesn't have any tags.")
-            .setFooter(`UwU | Page ${page}/${pages}`)
+            .setDescription(descriptions.join("\n\n") || t("commands.tag.empty"))
+            .setFooter(t("common.page", page, pages))
             .toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: "Previous Page", style: ButtonColors.BLURPLE })
-            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: "Next Page", style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: nav(page - 1), disabled: page <= 1, emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), label: t("common.buttons.previous"), style: ButtonColors.BLURPLE })
+            .addInteractionButton({ customID: nav(page + 1), disabled: page >= pages, emoji: ComponentBuilder.emojiToPartial(emojis.default.next, "default"), label: t("common.buttons.next"), style: ButtonColors.BLURPLE })
             .toJSON(),
     };
 }
 
-const nameOption = (description: string, autocomplete = true): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "name").setDescription(description).setAutocomplete(autocomplete).setMinMax(1, 50).setRequired();
-const contentOption = (description: string): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "content").setDescription(description).setMinMax(1, MAX_CONTENT).setRequired();
+const nameOption = (autocomplete = true): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "name").setAutocomplete(autocomplete).setMinMax(1, 50).setRequired();
+const contentOption = (): InstanceType<typeof Command.Option> => new Command.Option(ApplicationCommandOptionTypes.STRING, "content").setMinMax(1, MAX_CONTENT).setRequired();
 
 type TagSub = "create" | "delete" | "get" | "info" | "list" | "modify";
 
 export default new Command(import.meta.url, "tag")
-    .setDescription("Manage this server's tags")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list").setDescription("List this server's tags")
-        .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "page").setDescription("The page of tags to list").setMinMax(1)))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "get").setDescription("Get the contents of a tag")
-        .addOption(nameOption("The name of the tag to get")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "info").setDescription("Get information about a tag")
-        .addOption(nameOption("The name of the tag to get information about")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "create").setDescription("[Management] Create a tag")
-        .addOption(nameOption("The name of the tag", false))
-        .addOption(contentOption("The content of the tag")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "modify").setDescription("[Management] Modify a tag")
-        .addOption(nameOption("The name of the tag to modify"))
-        .addOption(contentOption("The new content of the tag")))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "delete").setDescription("[Management] Delete a tag")
-        .addOption(nameOption("The name of the tag to delete")))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "list")
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.INTEGER, "page").setMinMax(1)))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "get")
+        .addOption(nameOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "info")
+        .addOption(nameOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "create")
+        .addOption(nameOption(false))
+        .addOption(contentOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "modify")
+        .addOption(nameOption())
+        .addOption(contentOption()))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "delete")
+        .addOption(nameOption()))
     .setOptionsParser(interaction => ({
         sub: interaction.data.options.getSubCommand<[TagSub]>(true)[0],
         name: interaction.data.options.getString("name") ?? "",
@@ -95,12 +92,12 @@ export default new Command(import.meta.url, "tag")
         switch (sub) {
             case "list": {
                 if (gConfig.tagNames.length === 0) {
-                    await interaction.reply({ content: "H-hey! This server doesn't have any tags.." });
+                    await interaction.reply({ content: t("commands.tag.empty") });
                     return;
                 }
                 const pages = Math.ceil(gConfig.tagNames.length / PER_PAGE);
                 if (page > pages) {
-                    await interaction.reply({ content: `H-hey! This server only has ${pages} ${plural("page", pages)} of tags..` });
+                    await interaction.reply({ content: t("common.onlyPages", pages) });
                     return;
                 }
                 await interaction.reply(await getPage.call(this, interaction, gConfig, page));
@@ -109,7 +106,7 @@ export default new Command(import.meta.url, "tag")
             case "get":
             case "info": {
                 if (found === undefined) {
-                    await interaction.reply({ content: `H-hey! I couldn't find a tag by the name of "${name}"..` });
+                    await interaction.reply({ content: t("commands.tag.notFound", name) });
                     return;
                 }
                 const tag = gConfig.tags[found]!;
@@ -120,7 +117,7 @@ export default new Command(import.meta.url, "tag")
                 }
                 await interaction.reply({
                     embeds: makeEmbed(true, interaction.user)
-                        .setTitle(`Tag: ${found}`)
+                        .setTitle(t("commands.tag.title", found))
                         .setDescription(await describeTag(this, found, tag, gConfig.tagNames.indexOf(found) + 1, true))
                         .toJSON(true),
                 });
@@ -132,15 +129,15 @@ export default new Command(import.meta.url, "tag")
                     return;
                 }
                 if (found !== undefined) {
-                    await interaction.reply({ content: "H-hey! This server already has a tag with that name.." });
+                    await interaction.reply({ content: t("commands.tag.exists") });
                     return;
                 }
                 const lower = name.trim().toLowerCase();
                 const result = await gConfig.createTag(lower, content, interaction.user.id);
                 await interaction.reply({
-                    content: result === "created" ? `A tag with the name "${lower}" has been created`
-                        : result === "exists" ? "H-hey! This server already has a tag with that name.."
-                            : `H-hey! This server already has the maximum amount of tags (**${MAX_TAGS}**)..`,
+                    content: result === "created" ? t("commands.tag.created", lower)
+                        : result === "exists" ? t("commands.tag.exists")
+                            : t("commands.tag.tooMany", MAX_TAGS),
                 });
                 return;
             }
@@ -152,8 +149,8 @@ export default new Command(import.meta.url, "tag")
                 }
                 const done = found !== undefined && (sub === "modify" ? await gConfig.modifyTag(found, content, interaction.user.id) : await gConfig.deleteTag(found));
                 await interaction.reply({
-                    content: !done ? "H-hey! This server doesnt have a tag with that name.."
-                        : sub === "modify" ? `The content of the tag "${found}" has been updated` : `The tag "${found}" has been deleted`,
+                    content: !done ? t("commands.tag.missing")
+                        : sub === "modify" ? t("commands.tag.modifiedDone", found) : t("commands.tag.deleted", found),
                 });
                 return;
             }

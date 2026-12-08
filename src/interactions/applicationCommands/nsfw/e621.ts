@@ -1,24 +1,23 @@
 import { ApplicationCommandOptionTypes } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command from "../../../util/cmd/Command.ts";
 import { Orders, searchPosts, showPost, storeTags } from "../../../util/E621Search.ts";
 
-export const SEARCH_FAILED = "An error occurred while searching e621. Please try again later. You can also check <https://status.e621.ws> to see if e621 is down.";
+export const SEARCH_FAILED = t("commands.e621.searchFailed");
 
 export default new Command(import.meta.url, "e621")
-    .setDescription("Search for posts from e621")
     .setRestrictions("nsfw")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "tags").setDescription("The tags to search with - autocomplete supported").setAutocomplete(true))
+    .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "tags").setAutocomplete(true))
     .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "order")
-        .setDescription("The ordering of posts (default: Highest Favorites First)")
         .setChoices([
-            { name: "Oldest First", value: "id" },
-            { name: "Newest First", value: "-id" },
-            { name: "Highest Score First", value: "score" },
-            { name: "Lowest Score First", value: "-score" },
-            { name: "Highest Favorites First", value: "favcount" },
-            { name: "Lowest Favorites First", value: "-favcount" },
-            { name: "Random", value: "random" },
+            { name: t("commands.e621.orders.id"), value: "id" },
+            { name: t("commands.e621.orders.-id"), value: "-id" },
+            { name: t("commands.e621.orders.score"), value: "score" },
+            { name: t("commands.e621.orders.-score"), value: "-score" },
+            { name: t("commands.e621.orders.favcount"), value: "favcount" },
+            { name: t("commands.e621.orders.-favcount"), value: "-favcount" },
+            { name: t("commands.e621.orders.random"), value: "random" },
         ]))
     .setAck("ephemeral-user")
     .setCooldown(1e4)
@@ -37,7 +36,7 @@ export default new Command(import.meta.url, "e621")
         }
         const { posts, total } = result;
         if (posts.length === 0) {
-            await interaction.reply({ content: `Search returned no results.${total === 0 ? "" : ` (${total} posts were filtered out due to Discord ToS or your preferences)`}` });
+            await interaction.reply({ content: t("commands.e621.noResults", total) });
             return;
         }
         await showPost(interaction, Math.max(Orders.indexOf(order), 0), 0, posts, await storeTags(tags), e621ThumbnailType);

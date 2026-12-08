@@ -13,6 +13,7 @@ import {
     VerificationLevels,
 } from "oceanic.js";
 
+import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 import { emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -29,54 +30,54 @@ export type Section = typeof Sections[number];
 function navButtons(user: string, buttons: Array<[Section, string]>): Array<MessageActionRow> {
     const builder = new ComponentBuilder<MessageActionRow>();
     for (const [section, label] of buttons) builder.addInteractionButton({ customID: State.new(user, "sinfo", "nav").with("section", section).encode(), label, style: ButtonColors.BLURPLE });
-    return builder.addInteractionButton({ customID: State.exit(user), label: "Exit", style: ButtonColors.RED }).toJSON();
+    return builder.addInteractionButton({ customID: State.exit(user), label: t("common.buttons.exit"), style: ButtonColors.RED }).toJSON();
 }
 
 function backButton(user: string): Array<MessageActionRow> {
     return new ComponentBuilder<MessageActionRow>()
         .addInteractionButton({ customID: State.new(user, "sinfo", "nav").with("section", "server").encode(), emoji: ComponentBuilder.emojiToPartial(emojis.default.back, "default"), style: ButtonColors.BLURPLE })
-        .addInteractionButton({ customID: State.exit(user), label: "Exit", style: ButtonColors.RED })
+        .addInteractionButton({ customID: State.exit(user), label: t("common.buttons.exit"), style: ButtonColors.RED })
         .toJSON();
 }
 
 function imageSection(guild: Guild, user: string, name: string, url: (size?: number) => string | null): InteractionContent {
-    const embed = makeEmbed(true).setTitle(`Server Info - **${guild.name}**`);
+    const embed = makeEmbed(true).setTitle(t("commands.sinfo.title", guild.name));
     const full = url();
-    if (full === null) embed.setDescription(`This server does not have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name.toLowerCase()}.`);
+    if (full === null) embed.setDescription(t("commands.sinfo.noImage", name));
     else embed.setImage(full).setDescription(`**${name}**:\n${[512, 1024, 2048, 4096].map(size => `[[${size}]](${url(size)!})`).join("  ")}`);
     return { embeds: embed.toJSON(true), components: backButton(user) };
 }
 
 export async function getSection(client: MaidBoye, guild: Guild, user: string, section: Section): Promise<InteractionContent> {
     const icon = guild.iconURL() ?? undefined;
-    const title = `Server Info - **${guild.name}**`;
+    const title = t("commands.sinfo.title", guild.name);
     switch (section) {
         case "server": {
             const owner = guild.ownerID === null ? null : await client.getUser(guild.ownerID);
             const boosts = guild.premiumSubscriptionCount ?? 0;
             return {
                 embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
-                    "**Server**:",
-                    `${dot} Name: **${guild.name}**`,
-                    `${dot} ID: **${guild.id}**`,
-                    `${dot} Owner: ${owner === null ? `Unknown (**${guild.ownerID ?? "none"}**)` : `**${owner.tag}** (${owner.id})`}`,
-                    `${dot} Creation Date: <t:${Math.floor(guild.createdAt.getTime() / 1000)}:F>`,
-                    `${dot} Boosts: **${boosts || "None"}**${boosts ? ` (**${enumName(PremiumTiers, guild.premiumTier)}**)` : ""}`,
-                    `${dot} Large: **${guild.large ? "Yes" : "No"}**`,
-                    `${dot} Verification Level: **${enumName(VerificationLevels, guild.verificationLevel)}**`,
-                    `${dot} 2FA Requirement: **${enumName(MFALevels, guild.mfaLevel)}**`,
-                    `${dot} Explicit Content Filter: **${enumName(ExplicitContentFilterLevels, guild.explicitContentFilter)}**`,
-                    `${dot} Default Notifications: **${enumName(DefaultMessageNotificationLevels, guild.defaultMessageNotifications)}**`,
-                    `${dot} Vanity URL: **${guild.vanityURLCode === null ? "None" : `https://discord.gg/${guild.vanityURLCode}`}**`,
-                    `${dot} NSFW level: **${enumName(GuildNSFWLevels, guild.nsfwLevel)}**`,
-                    `${dot} Members: **${guild.memberCount}**`,
-                    `${dot} Locale: **${guild.preferredLocale || "NONE"}**`,
-                    `${dot} Max Members: **${guild.maxMembers?.toLocaleString() ?? "NONE"}**`,
+                    `**${t("commands.sinfo.headings.server")}**:`,
+                    `${dot} ${t("commands.sinfo.labels.name")}: **${guild.name}**`,
+                    `${dot} ${t("commands.sinfo.labels.id")}: **${guild.id}**`,
+                    `${dot} ${t("commands.sinfo.labels.owner")}: ${owner === null ? t("commands.sinfo.labels.unknownOwner", guild.ownerID ?? t("common.none")) : `**${owner.tag}** (${owner.id})`}`,
+                    `${dot} ${t("commands.sinfo.labels.created")}: <t:${Math.floor(guild.createdAt.getTime() / 1000)}:F>`,
+                    `${dot} ${t("commands.sinfo.labels.boosts")}: **${boosts || t("common.none")}**${boosts ? ` (**${enumName(PremiumTiers, guild.premiumTier)}**)` : ""}`,
+                    `${dot} ${t("commands.sinfo.labels.large")}: **${guild.large ? t("common.yes") : t("common.no")}**`,
+                    `${dot} ${t("commands.sinfo.labels.verification")}: **${enumName(VerificationLevels, guild.verificationLevel)}**`,
+                    `${dot} ${t("commands.sinfo.labels.mfa")}: **${enumName(MFALevels, guild.mfaLevel)}**`,
+                    `${dot} ${t("commands.sinfo.labels.contentFilter")}: **${enumName(ExplicitContentFilterLevels, guild.explicitContentFilter)}**`,
+                    `${dot} ${t("commands.sinfo.labels.notifications")}: **${enumName(DefaultMessageNotificationLevels, guild.defaultMessageNotifications)}**`,
+                    `${dot} ${t("commands.sinfo.labels.vanity")}: **${guild.vanityURLCode === null ? t("common.none") : `https://discord.gg/${guild.vanityURLCode}`}**`,
+                    `${dot} ${t("commands.sinfo.labels.nsfw")}: **${enumName(GuildNSFWLevels, guild.nsfwLevel)}**`,
+                    `${dot} ${t("commands.sinfo.labels.members")}: **${guild.memberCount}**`,
+                    `${dot} ${t("commands.sinfo.labels.locale")}: **${guild.preferredLocale || t("common.none")}**`,
+                    `${dot} ${t("commands.sinfo.labels.maxMembers")}: **${guild.maxMembers?.toLocaleString() ?? t("common.none")}**`,
                     "",
-                    "**Features**:",
-                    guild.features.length === 0 ? `${dot} NONE` : guild.features.map(feature => `${dot} ${guildFeatureName(feature)}`).join("\n"),
+                    `**${t("commands.sinfo.headings.features")}**:`,
+                    guild.features.length === 0 ? `${dot} ${t("common.none")}` : guild.features.map(feature => `${dot} ${guildFeatureName(feature)}`).join("\n"),
                 ].join("\n")).toJSON(true),
-                components: navButtons(user, [["members", "Members"], ["channels", "Channels"], ["icon", "Icon"], ["splash", "Splash"], ["banner", "Banner"], ["discoverySplash", "Discovery"]]),
+                components: navButtons(user, [["members", t("commands.sinfo.sections.members")], ["channels", t("commands.sinfo.sections.channels")], ["icon", t("commands.sinfo.sections.icon")], ["splash", t("commands.sinfo.sections.splash")], ["banner", t("commands.sinfo.sections.banner")], ["discoverySplash", t("commands.sinfo.sections.discovery")]]),
             };
         }
         case "members": {
@@ -84,11 +85,11 @@ export async function getSection(client: MaidBoye, guild: Guild, user: string, s
             const bots = members.filter(member => member.bot).length;
             return {
                 embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
-                    "**Members**:",
-                    `${dot} Total: **${guild.memberCount}**`,
+                    `**${t("commands.sinfo.headings.members")}**:`,
+                    `${dot} ${t("commands.sinfo.labels.total")}: **${guild.memberCount}**`,
                     // the cache has everyone, but only once the server's members have loaded
-                    ...members.length === guild.memberCount ? [`${dot} Humans: **${members.length - bots}**`, `${dot} Bots: **${bots}**`] : [],
-                    `${dot} Max: **${guild.maxMembers?.toLocaleString() ?? "NONE"}**`,
+                    ...members.length === guild.memberCount ? [`${dot} ${t("commands.sinfo.labels.humans")}: **${members.length - bots}**`, `${dot} ${t("commands.sinfo.labels.bots")}: **${bots}**`] : [],
+                    `${dot} ${t("commands.sinfo.labels.max")}: **${guild.maxMembers?.toLocaleString() ?? t("common.none")}**`,
                 ].join("\n")).toJSON(true),
                 components: backButton(user),
             };
@@ -97,55 +98,53 @@ export async function getSection(client: MaidBoye, guild: Guild, user: string, s
             const count = (type: ChannelTypes): number => guild.channels.filter(channel => channel.type === type).length;
             const threads = (type: ChannelTypes): number => guild.threads.filter(thread => thread.type === type).length;
             const visible = (id: string): number => guild.channels.filter(channel => channel.permissionsOf(id).has("VIEW_CHANNEL")).length;
-            const channel = (id: string | null): string => id === null ? "**NONE**" : `<#${id}>`;
+            const channel = (id: string | null): string => id === null ? `**${t("common.none")}**` : `<#${id}>`;
             return {
                 embeds: makeEmbed(true).setTitle(title).setThumbnail(icon ?? "").setDescription([
-                    "**Channels**:",
-                    `${dot} Total: ${guild.channels.size}`,
-                    `${dot} Text: ${count(ChannelTypes.GUILD_TEXT)}`,
-                    `${dot} Voice: ${count(ChannelTypes.GUILD_VOICE)}`,
-                    `${dot} Category: ${count(ChannelTypes.GUILD_CATEGORY)}`,
-                    `${dot} News: ${count(ChannelTypes.GUILD_ANNOUNCEMENT)}`,
-                    `${dot} Stage: ${count(ChannelTypes.GUILD_STAGE_VOICE)}`,
-                    `${dot} Forum: ${count(ChannelTypes.GUILD_FORUM)}`,
-                    `${dot} Media: ${count(ChannelTypes.GUILD_MEDIA)}`,
+                    `**${t("commands.sinfo.headings.channels")}**:`,
+                    `${dot} ${t("commands.sinfo.labels.total")}: ${guild.channels.size}`,
+                    `${dot} ${t("commands.sinfo.labels.text")}: ${count(ChannelTypes.GUILD_TEXT)}`,
+                    `${dot} ${t("commands.sinfo.labels.voice")}: ${count(ChannelTypes.GUILD_VOICE)}`,
+                    `${dot} ${t("commands.sinfo.labels.category")}: ${count(ChannelTypes.GUILD_CATEGORY)}`,
+                    `${dot} ${t("commands.sinfo.labels.news")}: ${count(ChannelTypes.GUILD_ANNOUNCEMENT)}`,
+                    `${dot} ${t("commands.sinfo.labels.stage")}: ${count(ChannelTypes.GUILD_STAGE_VOICE)}`,
+                    `${dot} ${t("commands.sinfo.labels.forum")}: ${count(ChannelTypes.GUILD_FORUM)}`,
+                    `${dot} ${t("commands.sinfo.labels.media")}: ${count(ChannelTypes.GUILD_MEDIA)}`,
                     "",
-                    "**Threads**:",
-                    `${dot} Total: ${guild.threads.size}`,
-                    `${dot} Announcement: ${threads(ChannelTypes.ANNOUNCEMENT_THREAD)}`,
-                    `${dot} Public: ${threads(ChannelTypes.PUBLIC_THREAD)}`,
-                    `${dot} Private: ${threads(ChannelTypes.PRIVATE_THREAD)}`,
+                    `**${t("commands.sinfo.headings.threads")}**:`,
+                    `${dot} ${t("commands.sinfo.labels.total")}: ${guild.threads.size}`,
+                    `${dot} ${t("commands.sinfo.labels.announcement")}: ${threads(ChannelTypes.ANNOUNCEMENT_THREAD)}`,
+                    `${dot} ${t("commands.sinfo.labels.public")}: ${threads(ChannelTypes.PUBLIC_THREAD)}`,
+                    `${dot} ${t("commands.sinfo.labels.private")}: ${threads(ChannelTypes.PRIVATE_THREAD)}`,
                     "",
-                    "**Visible Channels**",
-                    `${dot} You: ${visible(user)}/${guild.channels.size}`,
-                    `${dot} Me: ${visible(client.user.id)}/${guild.channels.size}`,
+                    `**${t("commands.sinfo.headings.visible")}**`,
+                    `${dot} ${t("commands.sinfo.labels.you")}: ${visible(user)}/${guild.channels.size}`,
+                    `${dot} ${t("commands.sinfo.labels.me")}: ${visible(client.user.id)}/${guild.channels.size}`,
                     "",
-                    `${dot} Rules Channel: ${channel(guild.rulesChannelID)}`,
-                    `${dot} System Channel: ${channel(guild.systemChannelID)}`,
-                    `${dot} Public Updates Channel: ${channel(guild.publicUpdatesChannelID)}`,
+                    `${dot} ${t("commands.sinfo.labels.rules")}: ${channel(guild.rulesChannelID)}`,
+                    `${dot} ${t("commands.sinfo.labels.system")}: ${channel(guild.systemChannelID)}`,
+                    `${dot} ${t("commands.sinfo.labels.publicUpdates")}: ${channel(guild.publicUpdatesChannelID)}`,
                 ].join("\n")).toJSON(true),
                 components: backButton(user),
             };
         }
-        case "icon": return imageSection(guild, user, "Icon", size => guild.iconURL(undefined, size));
-        case "splash": return imageSection(guild, user, "Invite Splash", size => guild.splashURL(undefined, size));
-        case "discoverySplash": return imageSection(guild, user, "Discovery Splash", size => guild.discoverySplashURL(undefined, size));
-        case "banner": return imageSection(guild, user, "Banner", size => guild.bannerURL(undefined, size));
+        case "icon": return imageSection(guild, user, t("commands.sinfo.sections.icon"), size => guild.iconURL(undefined, size));
+        case "splash": return imageSection(guild, user, t("commands.sinfo.sections.splash"), size => guild.splashURL(undefined, size));
+        case "discoverySplash": return imageSection(guild, user, t("commands.sinfo.sections.discoverySplash"), size => guild.discoverySplashURL(undefined, size));
+        case "banner": return imageSection(guild, user, t("commands.sinfo.sections.banner"), size => guild.bannerURL(undefined, size));
     }
 }
 
 export default new Command(import.meta.url, "sinfo")
-    .setDescription("Get some information about this server")
     .addOption(new Command.Option(ApplicationCommandOptionTypes.STRING, "section")
-        .setDescription("The section of info to get.")
         .setChoices([
-            { name: "Server", value: "server" },
-            { name: "Members", value: "members" },
-            { name: "Channels", value: "channels" },
-            { name: "Icon", value: "icon" },
-            { name: "Splash", value: "splash" },
-            { name: "Discovery Splash", value: "discoverySplash" },
-            { name: "Banner", value: "banner" },
+            { name: t("commands.sinfo.sections.server"), value: "server" },
+            { name: t("commands.sinfo.sections.members"), value: "members" },
+            { name: t("commands.sinfo.sections.channels"), value: "channels" },
+            { name: t("commands.sinfo.sections.icon"), value: "icon" },
+            { name: t("commands.sinfo.sections.splash"), value: "splash" },
+            { name: t("commands.sinfo.sections.discoverySplash"), value: "discoverySplash" },
+            { name: t("commands.sinfo.sections.banner"), value: "banner" },
         ]))
     .setValidLocation(ValidLocation.GUILD)
     .setOptionsParser(interaction => ({ section: interaction.data.options.getString<Section>("section") ?? "server" }))

@@ -1,5 +1,6 @@
 import { DiscordRESTError, JSONErrorCodes } from "oceanic.js";
 
+import { t } from "../../i18n/index.ts";
 import { Colors } from "../Constants.ts";
 import { makeEmbed } from "../Embeds.ts";
 import { getLogger } from "../Logger.ts";
@@ -55,7 +56,7 @@ export default class WebhookFailures<T extends WebhookEntry> {
         const channel = await client.getGuildChannel(entry.channelID);
         if (channel !== null && "createMessage" in channel) {
             await channel.createMessage({
-                embeds: [makeEmbed().setTitle(title).setDescription(`${describe(entry)} was disabled due to repeated failures.`).setColor(Colors.red).toJSON()],
+                embeds: [makeEmbed().setTitle(title).setDescription(t("common.repeatedFailures", describe(entry))).setColor(Colors.red).toJSON()],
             }).catch(() => null);
         }
         await disable(entry);

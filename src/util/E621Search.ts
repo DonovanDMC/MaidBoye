@@ -2,6 +2,7 @@ import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { InteractionTypes, type MessageActionRow } from "oceanic.js";
 
 import Redis from "../db/Redis.ts";
+import { t } from "../i18n/index.ts";
 
 import { Icons } from "./Constants.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -69,25 +70,25 @@ export async function showPost(interaction: CommandInteraction | ComponentIntera
     const { ext } = post.files.meta;
     const link = `https://e621.net/posts/${post.id}`;
     const embed = makeEmbed(true, interaction.user)
-        .setTitle(`Artist: ${post.tags.artist.filter(tag => !["sound_warning", "conditional_dnp"].includes(tag)).join(", ")}`)
-        .setFooter(`Post ${index + 1}/${posts.length} | Score: ${post.stats.score.total} | Favorites: ${post.stats.fav_count}`, Icons.bot);
+        .setTitle(t("commands.e621.artist", post.tags.artist.filter(tag => !["sound_warning", "conditional_dnp"].includes(tag)).join(", ")))
+        .setFooter(t("commands.e621.footer", index + 1, posts.length, post.stats.score.total, post.stats.fav_count), Icons.bot);
     const thumb = VIDEO.has(ext) && thumbType !== "none";
     if (VIDEO.has(ext)) {
-        embed.setDescription(`This post is a video. To fully view it, you must go to it on [e621](${link})${thumb ? "\n\n(note: generating image thumbnails can take 10+ seconds)" : ""}`);
+        embed.setDescription(t("commands.e621.video", link, thumb));
         if (thumb) embed.setImage("https://assets.maid.gay/loading.gif");
     } else if (ext === "swf") {
-        embed.setDescription(`This post is a flash animation. To fully view it, you must go to it on [e621](${link}) (and go back to 2020)`);
+        embed.setDescription(t("commands.e621.flash", link));
     } else if (post.files.original.url !== null) {
         embed.setImage(post.files.original.url);
     }
     const content = {
         embeds: embed.toJSON(true),
         components: new ComponentBuilder<MessageActionRow>()
-            .addInteractionButton(navButton(interaction, state, order, index, -2, "First", index === 0))
-            .addInteractionButton(navButton(interaction, state, order, index, -1, "Previous", posts.length === 1))
-            .addInteractionButton(navButton(interaction, state, order, index, 1, "Next", posts.length === 1))
-            .addInteractionButton(navButton(interaction, state, order, index, 2, "Last", index === posts.length - 1))
-            .addURLButton({ label: "Open Externally", url: link })
+            .addInteractionButton(navButton(interaction, state, order, index, -2, t("commands.e621.first"), index === 0))
+            .addInteractionButton(navButton(interaction, state, order, index, -1, t("commands.e621.previous"), posts.length === 1))
+            .addInteractionButton(navButton(interaction, state, order, index, 1, t("commands.e621.next"), posts.length === 1))
+            .addInteractionButton(navButton(interaction, state, order, index, 2, t("commands.e621.last"), index === posts.length - 1))
+            .addURLButton({ label: t("commands.e621.openExternally"), url: link })
             .toJSON(),
     };
     const message = interaction.type === InteractionTypes.APPLICATION_COMMAND ? await interaction.reply(content).then(async () => interaction.getOriginal()) : await interaction.editParent(content).then(() => interaction.message);

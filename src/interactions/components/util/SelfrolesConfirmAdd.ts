@@ -1,4 +1,5 @@
 import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
 import { replaceContent } from "../../../util/Messages.ts";
@@ -15,6 +16,6 @@ export default defineComponent<ValidLocation.GUILD, { role: string }>({
             return;
         }
         await (await GuildConfig.get(interaction.guildID)).addSelfrole(role);
-        await interaction.editParent(replaceContent({ allowedMentions: { roles: false }, content: `Congrats, <@&${role}> is now self assignable` }));
+        await interaction.editParent(replaceContent({ allowedMentions: { roles: false }, content: t("commands.selfroles.nowAdded", role) }));
     },
 });

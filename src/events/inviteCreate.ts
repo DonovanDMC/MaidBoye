@@ -1,6 +1,7 @@
 import { AuditLogActionTypes } from "oceanic.js";
 
 import { LogEvents } from "../db/Models/LogEvent.ts";
+import { t } from "../i18n/index.ts";
 import { addBlame, findAuditLogEntry, hasChange } from "../util/AuditLog.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { Colors } from "../util/Constants.ts";
@@ -14,7 +15,7 @@ export default defineEvent("inviteCreate", async function inviteCreateEvent(invi
     if (guild === null) return;
     await trackCreate(guild, invite.code);
     await sendLog(this, guild, LogEvents.INVITE_CREATE, async () => {
-        const embed = makeEmbed(true).setTitle("Invite Created").setColor(Colors.green).addField("Invite Info", inviteInfo(invite), false);
+        const embed = makeEmbed(true).setTitle(t("logs.titles.inviteCreated")).setColor(Colors.green).addField(t("logs.titles.inviteInfo"), inviteInfo(invite), false);
         addBlame(embed, await findAuditLogEntry(this.guilds.get(guild), AuditLogActionTypes.INVITE_CREATE, entry => hasChange(entry, "code", invite.code)));
         return { embeds: embed.toJSON(true) };
     });

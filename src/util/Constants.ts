@@ -1,5 +1,7 @@
 import { ActivityTypes, type PermissionName, Permissions, type UpdatePresenceOptions } from "oceanic.js";
 
+import { t } from "../i18n/index.ts";
+
 export const YiffTypes = ["gay", "straight", "lesbian", "gynomorph", "andromorph"] as const;
 export type YiffType = typeof YiffTypes[number];
 export const E621ThumbnailTypes = ["none", "image"] as const;
@@ -131,12 +133,12 @@ export const Leaderboard = {
 };
 
 const presences: Array<[minuteParity: number, second: number, presence: UpdatePresenceOptions]> = [
-    [0, 0, { activities: [{ type: ActivityTypes.GAME, name: "with other femboys" }], status: "online" }],
-    [0, 20, { activities: [{ type: ActivityTypes.GAME, name: "with you~" }], status: "online" }],
-    [0, 40, { activities: [{ type: ActivityTypes.CUSTOM, name: "Lifting my tail >w>", state: "Lifting my tail >w>" }], status: "online" }],
-    [1, 0, { activities: [{ type: ActivityTypes.CUSTOM, name: ">w<", state: ">w<" }], status: "online" }],
-    [1, 20, { activities: [{ type: ActivityTypes.GAME, name: "servicing you~" }], status: "online" }],
-    [1, 40, { activities: [{ type: ActivityTypes.WATCHING, name: "you~" }], status: "online" }],
+    [0, 0, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.femboys") }], status: "online" }],
+    [0, 20, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.you") }], status: "online" }],
+    [0, 40, { activities: [{ type: ActivityTypes.CUSTOM, name: t("common.presences.tail"), state: t("common.presences.tail") }], status: "online" }],
+    [1, 0, { activities: [{ type: ActivityTypes.CUSTOM, name: t("common.presences.blush"), state: t("common.presences.blush") }], status: "online" }],
+    [1, 20, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.servicing") }], status: "online" }],
+    [1, 40, { activities: [{ type: ActivityTypes.WATCHING, name: t("common.presences.watching") }], status: "online" }],
 ];
 
 export function getPresence(time = new Date()): UpdatePresenceOptions | undefined {
