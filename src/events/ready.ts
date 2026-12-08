@@ -18,12 +18,7 @@ export default defineEvent("ready", async function readyEvent() {
         return;
     }
     ready = true;
-    await registerCommands(this);
-    startTimedModeration(this);
-    startGuildCleanup(this);
-    startAutoPosting(this);
-    startFurryBotStatus();
-    startBotLists(this);
+    // registering commands can take a while, so this starts first
     let lastPresence: ReturnType<typeof getPresence>;
     const updatePresence = (): void => {
         const presence = getPresence();
@@ -33,6 +28,12 @@ export default defineEvent("ready", async function readyEvent() {
     };
     updatePresence();
     setInterval(updatePresence, 1000);
+    await registerCommands(this);
+    startTimedModeration(this);
+    startGuildCleanup(this);
+    startAutoPosting(this);
+    startFurryBotStatus();
+    startBotLists(this);
     log.info(`Ready as ${this.user.tag} in ${ms(Math.round(performance.now()), { words: true, ms: true, shortMS: true })}`);
     track("READY");
 });
