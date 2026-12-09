@@ -245,7 +245,7 @@ export default class AutoPostingEntry {
     async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<string | null> {
         if (this.status !== AutoPostingStatus.ENABLED) return null;
         if (!await this.checkNSFW(client)) {
-            getLogger("AutoPosting").warn(`AutoPosting of "${this.typeName}" has been disabled because the NSFW check failed.`);
+            getLogger("AutoPosting").warn(`AutoPosting of "${this.typeName}" (${this.id}) has been disabled in channel ${this.channelID} of ${this.guildID} because the NSFW check failed.`);
             return null;
         }
         try {
