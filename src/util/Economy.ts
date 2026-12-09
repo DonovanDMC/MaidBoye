@@ -109,7 +109,7 @@ export async function getEconomySummary(user: string): Promise<EconomySummary> {
 
 export async function getEconomyLog(user: string, page: number, perPage: number): Promise<{ total: number; values: Array<EconomyEntry> }> {
     const [values, [{ total }]] = await Promise.all([
-        DB<Array<EconomyEntry>>`SELECT amount, balance, reason, created_at AS "createdAt" FROM economy_log WHERE user_id = ${user} ORDER BY created_at DESC LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
+        DB<Array<EconomyEntry>>`SELECT amount, balance, reason, created_at AS "createdAt" FROM economy_log WHERE user_id = ${user} ORDER BY seq DESC LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
         DB<[{ total: number }]>`SELECT COUNT(*)::INT AS total FROM economy_log WHERE user_id = ${user}`,
     ]);
     return { values, total };

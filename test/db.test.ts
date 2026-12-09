@@ -19,7 +19,7 @@ const { default: Vote } = await import("../src/db/Models/Vote.ts");
 const { createRouter } = await import("../src/api/index.ts");
 const { createHmac } = await import("node:crypto");
 const { ApplicationCommandOptionTypes } = await import("oceanic.js");
-const { addCoins, claim, formatCoins, getBalance, getCoinLeaderboard, getCurrency, transfer, voterBadges } = await import("../src/util/Economy.ts");
+const { addCoins, claim, formatCoins, getBalance, getCoinLeaderboard, getCurrency, getEconomyLog, transfer, voterBadges } = await import("../src/util/Economy.ts");
 const { Economy } = await import("../src/util/Constants.ts");
 const { deleteUserData } = await import("../src/util/DataDeletion.ts");
 const { addItem, getInventory, openCrate, removeItem } = await import("../src/util/Items.ts");
@@ -283,6 +283,16 @@ describe.skipIf(!enabled)("database", () => {
             expect(values).toEqual([{ user: user(3), balance: Economy.vote + Achievements.voter.reward }, { user: user(13), balance: Economy.daily * 3 + Economy.dailyStreak + 20 }]);
             expect(await voterBadges(user(3))).toHaveLength(1);
             expect(await voterBadges(user(13))).toEqual([]);
+        });
+
+        test("history in the order it happened, even when it's all at once", async () => {
+            // one transaction, so every row gets the same time
+            await DB.begin(async () => {
+                for (const amount of [250, 500, 1500]) await addCoins(user(14), amount, "test");
+            });
+            const { values } = await getEconomyLog(user(14), 1, 10);
+            expect(new Set(values.map(entry => entry.createdAt.getTime())).size).toBe(1);
+            expect(values.map(entry => entry.balance)).toEqual([2250, 750, 250]);
         });
 
         test("the coin leaderboard for only some people, like a server's members", async () => {
