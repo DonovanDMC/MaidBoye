@@ -9,4 +9,10 @@ export default defineConfig(config, {
     rules: {
         "unicorn/filename-case": "off",
     },
+}, {
+    // <version>_<name>, like the migrations
+    files: ["db/fixes/**"],
+    rules: {
+        "unicorn/filename-case": "off",
+    },
 });

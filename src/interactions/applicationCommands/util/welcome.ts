@@ -22,7 +22,7 @@ const modifierName = (modifier: GuildWelcomeModifierName): string => ucwords(mod
 
 export async function enableWelcome(this: MaidBoye, interaction: { guildID: string; user: { mention: string } }, channel: string, webhook: Webhook): Promise<InteractionContent> {
     const gConfig = await GuildConfig.get(interaction.guildID);
-    await gConfig.setWelcome(webhook.id, webhook.token!, channel, webhook.applicationID === this.user.id);
+    await gConfig.setWelcome(this, webhook.id);
     const embed = makeEmbed(true).setTitle(t("commands.welcome.enabledTitle")).setDescription(t("commands.welcome.enabledBody", interaction.user.mention));
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);
@@ -70,8 +70,7 @@ export default new Command(import.meta.url, "welcome")
     .setAck("ephemeral")
     .setGuildLookup(true)
     .setExecutor(async function (interaction, { sub: [sub, configSub], channel: channelOption, modifier, value }, gConfig) {
-        const enabled = await checkWelcome(this, gConfig);
-        const { webhook } = gConfig.welcome;
+        const webhook = await checkWelcome(this, gConfig), enabled = webhook !== null;
         const notEnabled = t("commands.welcome.notEnabled");
         switch (configSub ?? sub) {
             case "setup": {
@@ -94,9 +93,9 @@ export default new Command(import.meta.url, "welcome")
                     await interaction.reply({ content: notEnabled });
                     return;
                 }
-                const hook = webhook && gConfig.settings.welcomeWebhookManaged ? await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null) : null;
+                const hook = webhook.managed ? await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null) : null;
                 if (hook === null) {
-                    await gConfig.resetWelcome();
+                    await gConfig.resetWelcome(this);
                     await interaction.reply({ content: t("commands.welcome.reset") });
                     return;
                 }
@@ -136,7 +135,7 @@ export default new Command(import.meta.url, "welcome")
                 return;
             }
             case "get": {
-                if (!enabled || !webhook) {
+                if (!enabled) {
                     await interaction.reply({ content: notEnabled });
                     return;
                 }

@@ -21,7 +21,7 @@ const DEFAULT_AVATAR = "https://cdn.discordapp.com/embed/avatars/0.png";
 
 export async function enableModlog(this: MaidBoye, interaction: { guildID: string; user: { mention: string } }, channel: string, webhook: Webhook): Promise<InteractionContent> {
     const gConfig = await GuildConfig.get(interaction.guildID);
-    await gConfig.setModLog(webhook.id, webhook.token!, channel, webhook.applicationID === this.user.id);
+    await gConfig.setModLog(this, webhook.id);
     const embed = makeEmbed(true).setTitle(t("commands.modlog.enabledTitle")).setDescription(t("commands.modlog.enabledBody", interaction.user.mention));
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);
@@ -60,9 +60,8 @@ export default new Command(import.meta.url, "modlog")
     .setAck("ephemeral")
     .setGuildLookup(true)
     .setExecutor(async function (interaction, { sub: [sub, configSub], channel: channelOption, setting, value, caseID, reason, reasonHidden }, gConfig) {
-        const enabled = await checkModLog(this, gConfig);
+        const webhook = await checkModLog(this, gConfig), enabled = webhook !== null;
         const admin = interaction.member.permissions.has("ADMINISTRATOR");
-        const { webhook } = gConfig.modlog;
         switch (configSub ?? sub) {
             case "setup": {
                 const channel = channelOption ?? interaction.channel;
@@ -84,9 +83,9 @@ export default new Command(import.meta.url, "modlog")
                     await interaction.reply({ content: t("commands.modlog.notEnabled") });
                     return;
                 }
-                const hook = webhook && gConfig.settings.modlogWebhookManaged ? await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null) : null;
+                const hook = webhook.managed ? await this.rest.webhooks.get(webhook.id, webhook.token).catch(() => null) : null;
                 if (hook === null) {
-                    await gConfig.resetModLog();
+                    await gConfig.resetModLog(this);
                     await interaction.reply({ content: t("commands.modlog.reset") });
                     return;
                 }
@@ -105,7 +104,7 @@ export default new Command(import.meta.url, "modlog")
                 return;
             }
             case "get": {
-                if (!enabled || !webhook) {
+                if (!enabled) {
                     await interaction.reply({ content: t("commands.modlog.notEnabled") });
                     return;
                 }
@@ -143,7 +142,7 @@ export default new Command(import.meta.url, "modlog")
                 return;
             }
             case "edit-case": {
-                if (!enabled || !webhook) {
+                if (!enabled) {
                     await interaction.reply({ content: t("commands.modlog.cantEdit") });
                     return;
                 }
@@ -195,7 +194,7 @@ export default new Command(import.meta.url, "modlog")
                 return;
             }
             case "delete-case": {
-                if (!enabled || !webhook) {
+                if (!enabled) {
                     await interaction.reply({ content: t("commands.modlog.cantDelete") });
                     return;
                 }

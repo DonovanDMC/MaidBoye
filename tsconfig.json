@@ -29,6 +29,6 @@
     "jsx": "react-jsx",
     "jsxImportSource": "@kitajs/html"
   },
-  "include": ["eslint.config.mts", "test/**/*", "src/**/*", "scripts/**/*"],
+  "include": ["eslint.config.mts", "test/**/*", "src/**/*", "scripts/**/*", "db/**/*"],
   "exclude": ["node_modules"]
 }

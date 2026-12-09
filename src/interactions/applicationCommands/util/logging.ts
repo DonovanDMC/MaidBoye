@@ -44,7 +44,7 @@ export async function enableLogging(this: MaidBoye, interaction: ComponentIntera
         if (!interaction.guild.clientMember.permissions.has("MANAGE_GUILD")) return { content: t("commands.logging.invitePermission"), components: [] };
         await seedInvites(interaction.guild);
     }
-    const entry = await LogEvent.create({ event, channel_id: channel, webhook_id: webhook.id, webhook_token: webhook.token!, guild_id: interaction.guildID });
+    const entry = await LogEvent.create({ event, channel_id: channel, webhook_id: webhook.id, guild_id: interaction.guildID });
     if (event === LogEvents.ALL) {
         for (const other of await LogEvent.getAll(interaction.guildID)) {
             if (other.channelID === channel && other.id !== entry.id) await other.delete(this);

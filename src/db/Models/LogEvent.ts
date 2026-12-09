@@ -1,13 +1,14 @@
 import { type ExecuteWebhookOptions } from "oceanic.js";
 
 import { t } from "../../i18n/index.ts";
+import { decrypt } from "../../util/Encryption.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { readableConstant } from "../../util/Strings.ts";
-import { releaseWebhook } from "../../util/WebhookCleanup.ts";
 import DB from "../DB.ts";
 
 import GuildConfig from "./GuildConfig.ts";
-import { deleteRow, getRow, insertRow } from "./Model.ts";
+import { deleteRow, insertRow } from "./Model.ts";
+import Webhook from "./Webhook.ts";
 
 import type MaidBoye from "../../Client.ts";
 
@@ -19,9 +20,12 @@ export interface LogEventData {
     id: string;
     updated_at: Date | null;
     webhook_id: string;
+    // from the webhooks table, still encrypted
     webhook_token: string;
 }
-export type LogEventCreationData = Pick<LogEventData, "event" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id">;
+export type LogEventCreationData = Pick<LogEventData, "event" | "channel_id" | "webhook_id" | "guild_id">;
+// the webhook's token comes along with each entry
+const select = (): ReturnType<typeof DB.unsafe> => DB`SELECT logevents.*, webhooks.token AS webhook_token FROM logevents JOIN webhooks ON webhooks.id = logevents.webhook_id`;
 
 export enum LogEvents {
     ALL = 0,
@@ -126,12 +130,13 @@ export default class LogEvent {
         this.event = data.event;
         this.guildID = data.guild_id;
         this.updatedAt = data.updated_at;
-        this.webhook = { id: data.webhook_id, token: data.webhook_token };
+        this.webhook = { id: data.webhook_id, token: decrypt(data.webhook_token) };
     }
 
     static async create(data: LogEventCreationData): Promise<LogEvent> {
         await GuildConfig.ensureExists(data.guild_id);
-        return new LogEvent((await insertRow<LogEventData>(this.TABLE, { ...data, id: crypto.randomUUID() }))!);
+        const row = await insertRow<{ id: string }>(this.TABLE, { ...data, id: crypto.randomUUID() });
+        return (await this.get(row!.id))!;
     }
 
     static async delete(id: string): Promise<boolean> {
@@ -139,12 +144,12 @@ export default class LogEvent {
     }
 
     static async get(id: string): Promise<LogEvent | null> {
-        const row = await getRow<LogEventData>(this.TABLE, id);
+        const [row] = await DB<Array<LogEventData>>`${select()} WHERE logevents.id = ${id}`;
         return row ? new LogEvent(row) : null;
     }
 
     static async getAll(guild: string): Promise<Array<LogEvent>> {
-        const rows = await DB<Array<LogEventData>>`SELECT * FROM logevents WHERE guild_id = ${guild}`;
+        const rows = await DB<Array<LogEventData>>`${select()} WHERE logevents.guild_id = ${guild}`;
         return rows.map(row => new LogEvent(row));
     }
 
@@ -162,14 +167,14 @@ export default class LogEvent {
     }
 
     static async getType(guild: string, type: LogEvents): Promise<Array<LogEvent>> {
-        const rows = await DB<Array<LogEventData>>`SELECT * FROM logevents WHERE guild_id = ${guild} AND (event = ${type} OR event = ${LogEvents.ALL})`;
+        const rows = await DB<Array<LogEventData>>`${select()} WHERE logevents.guild_id = ${guild} AND (logevents.event = ${type} OR logevents.event = ${LogEvents.ALL})`;
         return rows.map(row => new LogEvent(row));
     }
 
     /** Also deletes the webhook if we made it and nothing else uses it */
     async delete(client: MaidBoye): Promise<boolean> {
         const deleted = await LogEvent.delete(this.id);
-        if (deleted) await releaseWebhook(client, this.webhook);
+        if (deleted) await Webhook.release(client, this.webhook.id);
         return deleted;
     }
 

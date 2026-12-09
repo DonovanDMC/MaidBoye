@@ -10,6 +10,7 @@ import {
     type Webhook,
 } from "oceanic.js";
 
+import StoredWebhook from "../db/Models/Webhook.ts";
 import { t } from "../i18n/index.ts";
 
 import { ValidLocation, type ComponentInteraction, type ModalSubmitInteraction } from "./cmd/Command.ts";
@@ -40,33 +41,31 @@ function getExtra(state: BaseState & { channel: string }): WebhookExtra {
     return Object.fromEntries<string | number>(Object.entries(state).filter(([key]) => !STATE_KEYS.has(key)));
 }
 
-const SAVED = {
-    modlog: { channel: "modlog_webhook_channel_id", managed: "MODLOG_WEBHOOK_MANAGED", reset: "resetModLog" },
-    welcome: { channel: "welcome_webhook_channel_id", managed: "WELCOME_WEBHOOK_MANAGED", reset: "resetWelcome" },
-} as const;
+const RESET = { modlog: "resetModLog", welcome: "resetWelcome" } as const;
 
-export async function checkSavedWebhook(client: MaidBoye, gConfig: GuildConfig, type: keyof typeof SAVED): Promise<boolean> {
-    const { enabled, webhook } = gConfig[type];
-    if (!enabled) return false;
-    const { channel, managed, reset } = SAVED[type];
-    if (!webhook?.id || !webhook.token) {
-        await gConfig[reset]();
-        return false;
+/** Makes sure the modlog or welcome webhook still works, and turns it off if it was deleted */
+export async function checkSavedWebhook(client: MaidBoye, gConfig: GuildConfig, type: keyof typeof RESET): Promise<StoredWebhook | null> {
+    const { enabled, webhookID } = gConfig[type];
+    if (!enabled) return null;
+    const webhook = webhookID === null ? null : await StoredWebhook.get(webhookID);
+    if (webhook === null) {
+        await gConfig[RESET[type]](client);
+        return null;
     }
     let hook;
     try {
         hook = await client.rest.webhooks.get(webhook.id, webhook.token);
     } catch (err) {
         if (err instanceof DiscordRESTError && ([JSONErrorCodes.UNKNOWN_WEBHOOK, JSONErrorCodes.INVALID_WEBHOOK_TOKEN] as Array<number>).includes(err.code)) {
-            await gConfig[reset]();
-            return false;
+            await gConfig[RESET[type]](client);
+            return null;
         }
         // anything else could be temporary
-        return true;
+        return webhook;
     }
-    if (hook.applicationID !== client.user.id && webhook.managed) await gConfig.setSetting(managed, false);
-    if (hook.channelID !== null && hook.channelID !== webhook.channelID) await gConfig.edit({ [channel]: hook.channelID });
-    return true;
+    if (hook.applicationID !== client.user.id && webhook.managed) await StoredWebhook.setManaged(webhook.id, false);
+    if (hook.channelID !== null && hook.channelID !== webhook.channelID) await webhook.setChannel(hook.channelID);
+    return webhook;
 }
 
 export async function webhookPicker(client: MaidBoye, user: string, command: string, channel: string, canManage: boolean, { extra = {}, prompt = t("webhooks.prompt", channel) }: { extra?: WebhookExtra; prompt?: string } = {}): Promise<InteractionContent | null> {
@@ -127,6 +126,7 @@ export function selectWebhookComponent(command: string, after: AfterWebhook): Re
                 await interaction.editParent(replaceContent({ content: t("webhooks.unusable") }));
                 return;
             }
+            await StoredWebhook.save(webhook, false);
             await interaction.editParent(replaceContent(await after.call(this, interaction, channel, webhook, getExtra(state))));
             await audit(this, interaction, { type: "webhook", command, channel });
         },
@@ -173,6 +173,7 @@ export function webhookModal(command: string, reason: string | ((extra: WebhookE
                 }
                 throw err;
             }
+            await StoredWebhook.save(webhook, true);
             await interaction.editOriginal(replaceContent(await after.call(this, interaction, channel, webhook, getExtra(state))));
             await audit(this, interaction, { type: "webhook", command, channel });
         },

@@ -1,4 +1,5 @@
 import GuildConfig from "../../../db/Models/GuildConfig.ts";
+import Webhook from "../../../db/Models/Webhook.ts";
 import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
@@ -16,21 +17,19 @@ export default defineComponent<ValidLocation.GUILD, { hook: string | null }>({
             return;
         }
         const gConfig = await GuildConfig.get(interaction.guildID);
-        if (!await checkWelcome(this, gConfig)) {
+        const webhook = await checkWelcome(this, gConfig);
+        if (webhook === null) {
             await interaction.editParent(replaceContent({ content: t("commands.welcome.notEnabled") }));
             return;
         }
-        if (hook !== null && gConfig.welcome.webhook?.id !== hook) {
+        if (hook !== null && webhook.id !== hook) {
             await interaction.editParent(replaceContent({ content: t("webhooks.changed", t("commands.welcome.what")) }));
             return;
         }
-        await gConfig.resetWelcome();
+        // they were asked if it should be deleted, which sticks if it's picked again later
+        await Webhook.setKept(webhook.id, hook === null);
+        const deleted = await gConfig.resetWelcome(this);
         await audit(this, interaction, { type: "welcome-reset" });
-        if (hook === null) {
-            await interaction.editParent(replaceContent({ content: t("webhooks.reset", t("commands.welcome.what"), null) }));
-            return;
-        }
-        const deleted = await this.rest.webhooks.delete(hook, `Welcome Reset: ${interaction.user.tag} (${interaction.user.id})`).then(() => true, () => false);
-        await interaction.editParent(replaceContent({ content: t("webhooks.reset", t("commands.welcome.what"), deleted) }));
+        await interaction.editParent(replaceContent({ content: t("webhooks.reset", t("commands.welcome.what"), hook === null ? null : deleted) }));
     },
 });

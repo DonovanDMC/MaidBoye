@@ -1,4 +1,5 @@
 import DB from "../db/DB.ts";
+import Webhook from "../db/Models/Webhook.ts";
 import Redis, { multi, scanKeys } from "../db/Redis.ts";
 
 import { getLogger } from "./Logger.ts";
@@ -23,6 +24,8 @@ export async function purgeGuild(guild: string): Promise<void> {
         // the modlog references strikes, timed and warnings, so it goes first
         for (const table of ["modlog", "warnings", "strikes", "timed", "logevents", "autoposting", "audit_log"]) await sql`DELETE FROM ${sql(table)} WHERE guild_id = ${guild}`;
         await sql`DELETE FROM guilds WHERE id = ${guild}`;
+        // we're not in it anymore, so they can't be deleted on discord
+        await sql`DELETE FROM webhooks WHERE guild_id = ${guild}`;
         await sql`UPDATE users SET levels = levels - ${guild}::TEXT, updated_at = CURRENT_TIMESTAMP(3) WHERE jsonb_exists(levels, ${guild})`;
     });
     const keys = [...await scanKeys(`leveling:*:${guild}`, 100_000), ...await scanKeys(`invites:${guild}:*`, 100_000)];
@@ -33,6 +36,8 @@ export async function purgeGuild(guild: string): Promise<void> {
 async function run(client: MaidBoye): Promise<void> {
     const audits = await cleanupAuditLog();
     if (audits !== 0) log.info(`Removed ${audits} old audit log entries`);
+    const webhooks = await Webhook.releaseUnused(client);
+    if (webhooks !== 0) log.info(`Deleted ${webhooks} unused webhooks`);
     const rows = await DB<Array<{ id: string }>>`SELECT id FROM guilds WHERE left_at <= ${new Date(Date.now() - RETENTION_DAYS * 86_400_000)}`;
     for (const { id } of rows) {
         if (client.guilds.has(id)) await markJoined(id);

@@ -6,6 +6,7 @@ const enabled = process.env.MAIDBOYE_TEST_DATABASE_URL !== undefined;
 const { default: DB } = await import("../src/db/DB.ts");
 const { default: Redis } = await import("../src/db/Redis.ts");
 const { default: GuildConfig } = await import("../src/db/Models/GuildConfig.ts");
+const { default: Webhook } = await import("../src/db/Models/Webhook.ts");
 const { default: UserConfig, MAX_PARTNERS } = await import("../src/db/Models/UserConfig.ts");
 const { default: ModLog, ModLogType } = await import("../src/db/Models/ModLog.ts");
 const { default: Warning } = await import("../src/db/Models/Warning.ts");
@@ -172,7 +173,8 @@ describe.skipIf(!enabled)("database", () => {
     });
 
     test("purging a guild leaves the others alone", async () => {
-        await LogEvent.create({ event: LogEvents.ALL, channel_id: "400000000000000002", webhook_id: "500000000000000001", webhook_token: "token", guild_id: GUILD });
+        await Webhook.save({ id: "500000000000000001", guildID: GUILD, channelID: "400000000000000002", token: "token", applicationID: null }, true);
+        await LogEvent.create({ event: LogEvents.ALL, channel_id: "400000000000000002", webhook_id: "500000000000000001", guild_id: GUILD });
         await Redis.set(`invites:${GUILD}:abc`, "1");
         await DB`INSERT INTO audit_log ${DB({ id: crypto.randomUUID(), guild_id: GUILD, user_id: USER, type: "welcome-set" })}`;
         await purgeGuild(GUILD);
@@ -180,6 +182,7 @@ describe.skipIf(!enabled)("database", () => {
         expect(await GuildConfig.get(GUILD, false)).toBeNull();
         expect(await GuildConfig.get(OTHER_GUILD, false)).not.toBeNull();
         expect((await LogEvent.getAll(GUILD)).length).toBe(0);
+        expect(await Webhook.get("500000000000000001")).toBeNull();
         expect(await Redis.get(`leveling:${USER}:${GUILD}`)).toBeNull();
         expect(await Redis.get(`invites:${GUILD}:abc`)).toBeNull();
         expect(Object.keys((await UserConfig.get(USER)).levels)).not.toContain(GUILD);

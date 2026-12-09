@@ -1,10 +1,11 @@
-import { DiscordRESTError, JSONErrorCodes, type Guild, type Member, type Webhook } from "oceanic.js";
+import { DiscordRESTError, JSONErrorCodes, type Guild, type Member, type Webhook as DiscordWebhook } from "oceanic.js";
 
 import AutoPostingEntry, { AutoPostingNSFW, AutoPostingStatus, AutoPostingTypes, ValidAutoPostingTimes } from "../../db/Models/AutoPostingEntry.ts";
 import GuildConfig, { GuildWelcomeModifierKeys } from "../../db/Models/GuildConfig.ts";
 import LogEvent, { LogEvents } from "../../db/Models/LogEvent.ts";
 import ModLog from "../../db/Models/ModLog.ts";
 import UserConfig from "../../db/Models/UserConfig.ts";
+import Webhook from "../../db/Models/Webhook.ts";
 import { tPlain as t } from "../../i18n/index.ts";
 import { addCheckMessage, enableAutoposting, enableError } from "../../interactions/applicationCommands/util/autoposting.ts";
 import { addLoggingError, enableLogging, eventName } from "../../interactions/applicationCommands/util/logging.ts";
@@ -58,6 +59,7 @@ function errorPage(session: Session | null, status: number, text: string): Respo
     ) }), status);
 }
 
+const channelOf = async (webhook: string | null): Promise<string | null> => (webhook === null ? null : (await Webhook.get(webhook))?.channelID ?? null);
 const done = (to: string): Response => new Response(null, { status: 303, headers: { Location: to } });
 const field = (form: URLSearchParams | null, name: string): string | null => form?.get(name) ?? null;
 const page = (req: Request): number => Math.max(1, Math.floor(Number(new URL(req.url).searchParams.get("page") ?? 1)) || 1);
@@ -84,12 +86,14 @@ export default function dashboard(router: Router, client: MaidBoye): void {
         }));
     }
 
-    async function createWebhook(ctx: Context, channelID: string, name: string, reason: string): Promise<Webhook | string> {
+    async function createWebhook(ctx: Context, channelID: string, name: string, reason: string): Promise<DiscordWebhook | string> {
         const channel = ctx.guild.channels.get(channelID);
         if (channel === undefined || !webhookChannels(ctx.guild).some(c => c.id === channelID)) return t("dashboard.error.badChannel");
         if (!channel.permissionsOf(client.user.id).has("MANAGE_WEBHOOKS")) return t("dashboard.error.noWebhookPermission", channel.name);
         try {
-            return await client.rest.webhooks.create(channelID, { name, reason: `${reason} (${t("dashboard.name")}: ${ctx.member.tag})` });
+            const webhook = await client.rest.webhooks.create(channelID, { name, reason: `${reason} (${t("dashboard.name")}: ${ctx.member.tag})` });
+            await Webhook.save(webhook, true);
+            return webhook;
         } catch (err) {
             if (err instanceof DiscordRESTError && ([JSONErrorCodes.TOO_MANY_WEBHOOKS, JSONErrorCodes.TOO_MANY_GUILD_WEBHOOKS] as Array<number>).includes(err.code)) return t("webhooks.noRoomShort", MAX_WEBHOOKS);
             throw err;
@@ -127,12 +131,12 @@ export default function dashboard(router: Router, client: MaidBoye): void {
             case "settings": body = <SettingsTab guild={guild} gConfig={gConfig} session={session} />; break;
             case "autoposting": body = <AutopostingTab guild={guild} session={session} entries={await AutoPostingEntry.getAll(guild.id)} />; break;
             case "logging": body = <LoggingTab guild={guild} session={session} entries={await LogEvent.getAll(guild.id)} />; break;
-            case "welcome": body = <WelcomeTab guild={guild} gConfig={gConfig} member={member} session={session} />; break;
+            case "welcome": body = <WelcomeTab guild={guild} gConfig={gConfig} member={member} session={session} channel={await channelOf(gConfig.welcome.webhookID)} />; break;
             case "leveling": body = <LevelingTab guild={guild} gConfig={gConfig} member={member} session={session} />; break;
             case "moderation": {
                 const all = await ModLog.getForGuild(guild.id, "DESC");
                 const pages = Math.max(1, Math.ceil(all.length / PER_PAGE)), current = Math.min(page(req), pages);
-                body = <ModerationTab client={client} guild={guild} gConfig={gConfig} session={session} cases={all.slice((current - 1) * PER_PAGE, current * PER_PAGE)} page={current} pages={pages} />;
+                body = <ModerationTab client={client} guild={guild} gConfig={gConfig} session={session} channel={await channelOf(gConfig.modlog.webhookID)} cases={all.slice((current - 1) * PER_PAGE, current * PER_PAGE)} page={current} pages={pages} />;
                 break;
             }
             case "audit": {

@@ -69,7 +69,7 @@ export async function enableAutoposting(this: MaidBoye, interaction: { guildID: 
     if (type === undefined || !ValidAutoPostingTimes.includes(time)) return { content: t("commands.autoposting.badType"), components: [] };
     const check = await AutoPostingEntry.canAdd(type, interaction.guildID, channel);
     if (check !== true) return { content: addCheckMessage(check, type, channel), components: [] };
-    await AutoPostingEntry.create({ type, time: time as AutoPostingTime, channel_id: channel, webhook_id: webhook.id, webhook_token: webhook.token!, guild_id: interaction.guildID });
+    await AutoPostingEntry.create({ type, time: time as AutoPostingTime, channel_id: channel, webhook_id: webhook.id, guild_id: interaction.guildID });
     const embed = makeEmbed(true).setTitle(t("commands.autoposting.enabledTitle")).setDescription(t("commands.autoposting.enabledBody", typeName(type), time, interaction.user.mention));
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);

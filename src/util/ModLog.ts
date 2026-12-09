@@ -17,6 +17,7 @@ import { checkSavedWebhook } from "./WebhookSetup.ts";
 import type MaidBoye from "../Client.ts";
 import type GuildConfig from "../db/Models/GuildConfig.ts";
 import type Timed from "../db/Models/Timed.ts";
+import type Webhook from "../db/Models/Webhook.ts";
 
 const title = (type: ModLogType): string => t(`modlog.titles.${ModLogType[type] as keyof typeof ModLogType}`);
 
@@ -39,13 +40,15 @@ export interface ModLogResult { caseID: number; entry: ModLog; message: Message 
 const time = (date: Date): string => `<t:${Math.floor(date.getTime() / 1000)}:F>`;
 const user = (target: Target): string => `<@${target.id}> (\`${target.tag}\`)`;
 
-export async function checkModLog(client: MaidBoye, gConfig: GuildConfig): Promise<boolean> {
+/** The webhook, if the modlog is set up and it still works */
+export async function checkModLog(client: MaidBoye, gConfig: GuildConfig): Promise<Webhook | null> {
     return checkSavedWebhook(client, gConfig, "modlog");
 }
 
 export async function postModLog(client: MaidBoye, opts: { blame: Member | User | null; caseID: number; color: number; description: string; gConfig: GuildConfig; guild: Guild; hideReason?: boolean; title?: string; type: ModLogType }): Promise<Message | null> {
-    if (!await checkModLog(client, opts.gConfig)) return null;
-    const { id, token } = opts.gConfig.modlog.webhook!;
+    const webhook = await checkModLog(client, opts.gConfig);
+    if (webhook === null) return null;
+    const { id, token } = webhook;
     return client.rest.webhooks.execute(id, token, {
         embeds: makeEmbed(false)
             .setAuthor(opts.guild.name, opts.guild.iconURL() ?? undefined)

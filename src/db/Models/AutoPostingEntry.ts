@@ -4,14 +4,15 @@ import { DiscordRESTError, JSONErrorCodes, UncachedError, type AnyGuildChannelWi
 import Config from "../../config/Config.ts";
 import { t } from "../../i18n/index.ts";
 import { Colors, Icons } from "../../util/Constants.ts";
+import { decrypt } from "../../util/Encryption.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { getLogger } from "../../util/Logger.ts";
 import { readableConstant } from "../../util/Strings.ts";
-import { releaseWebhook } from "../../util/WebhookCleanup.ts";
 import DB from "../DB.ts";
 
 import GuildConfig from "./GuildConfig.ts";
-import { deleteRow, getRow, insertRow } from "./Model.ts";
+import { deleteRow, insertRow } from "./Model.ts";
+import Webhook from "./Webhook.ts";
 
 import type MaidBoye from "../../Client.ts";
 
@@ -25,9 +26,12 @@ export interface AutoPostingEntryData {
     type: AutoPostingTypes;
     updated_at: Date | null;
     webhook_id: string;
+    // from the webhooks table, still encrypted
     webhook_token: string;
 }
-export type AutoPostingEntryCreationData = Pick<AutoPostingEntryData, "type" | "time" | "channel_id" | "webhook_id" | "webhook_token" | "guild_id"> & Partial<Pick<AutoPostingEntryData, "status">>;
+export type AutoPostingEntryCreationData = Pick<AutoPostingEntryData, "type" | "time" | "channel_id" | "webhook_id" | "guild_id"> & Partial<Pick<AutoPostingEntryData, "status">>;
+// the webhook's token comes along with each entry
+const select = (): ReturnType<typeof DB.unsafe> => DB`SELECT autoposting.*, webhooks.token AS webhook_token FROM autoposting JOIN webhooks ON webhooks.id = autoposting.webhook_id`;
 
 export enum AutoPostingTypes {
     BIRB = 1,
@@ -132,7 +136,7 @@ export default class AutoPostingEntry {
         this.time = data.time;
         this.type = data.type;
         this.updatedAt = data.updated_at;
-        this.webhook = { id: data.webhook_id, token: data.webhook_token };
+        this.webhook = { id: data.webhook_id, token: decrypt(data.webhook_token) };
     }
 
     static async canAdd(type: AutoPostingTypes, guild: string, channel: string): Promise<AddCheck | true> {
@@ -146,7 +150,8 @@ export default class AutoPostingEntry {
 
     static async create(data: AutoPostingEntryCreationData): Promise<AutoPostingEntry> {
         await GuildConfig.ensureExists(data.guild_id);
-        return new AutoPostingEntry((await insertRow<AutoPostingEntryData>(this.TABLE, { ...data, id: crypto.randomUUID() }))!);
+        const row = await insertRow<{ id: string }>(this.TABLE, { ...data, id: crypto.randomUUID() });
+        return (await this.get(row!.id))!;
     }
 
     static async delete(id: string): Promise<boolean> {
@@ -154,13 +159,13 @@ export default class AutoPostingEntry {
     }
 
     static async get(id: string): Promise<AutoPostingEntry | null> {
-        const row = await getRow<AutoPostingEntryData>(this.TABLE, id);
+        const [row] = await DB<Array<AutoPostingEntryData>>`${select()} WHERE autoposting.id = ${id}`;
         return row ? new AutoPostingEntry(row) : null;
     }
 
     static async getAll(guild: string, filter?: "enabled" | "disabled"): Promise<Array<AutoPostingEntry>> {
-        const status = filter === undefined ? DB`` : (filter === "enabled" ? DB`AND status = ${AutoPostingStatus.ENABLED}` : DB`AND status != ${AutoPostingStatus.ENABLED}`);
-        const rows = await DB<Array<AutoPostingEntryData>>`SELECT * FROM autoposting WHERE guild_id = ${guild} ${status}`;
+        const status = filter === undefined ? DB`` : (filter === "enabled" ? DB`AND autoposting.status = ${AutoPostingStatus.ENABLED}` : DB`AND autoposting.status != ${AutoPostingStatus.ENABLED}`);
+        const rows = await DB<Array<AutoPostingEntryData>>`${select()} WHERE autoposting.guild_id = ${guild} ${status}`;
         return rows.map(row => new AutoPostingEntry(row));
     }
 
@@ -178,7 +183,7 @@ export default class AutoPostingEntry {
     }
 
     static async getTime(time: AutoPostingTime): Promise<Array<AutoPostingEntry>> {
-        const rows = await DB<Array<AutoPostingEntryData>>`SELECT * FROM autoposting WHERE time = ${time} AND status = ${AutoPostingStatus.ENABLED}`;
+        const rows = await DB<Array<AutoPostingEntryData>>`${select()} WHERE autoposting.time = ${time} AND autoposting.status = ${AutoPostingStatus.ENABLED}`;
         return rows.map(row => new AutoPostingEntry(row));
     }
 
@@ -202,6 +207,7 @@ export default class AutoPostingEntry {
     private async moved(client: MaidBoye, channel: string, notify: boolean, isRetry: boolean): Promise<NSFWCheck> {
         const oldChannel = this.channelID;
         await DB`UPDATE autoposting SET channel_id = ${channel} WHERE id = ${this.id}`;
+        await DB`UPDATE webhooks SET channel_id = ${channel}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ${this.webhook.id}`;
         this.channelID = channel;
         getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName}" has been moved from channel ${oldChannel} to ${this.channelID}`);
         return isRetry ? "SKIPPED" : this.checkNSFW(client, notify, true);
@@ -290,7 +296,7 @@ export default class AutoPostingEntry {
     /** Also deletes the webhook if we made it and nothing else uses it */
     async delete(client: MaidBoye): Promise<boolean> {
         const deleted = await AutoPostingEntry.delete(this.id);
-        if (deleted) await releaseWebhook(client, this.webhook);
+        if (deleted) await Webhook.release(client, this.webhook.id);
         return deleted;
     }
 

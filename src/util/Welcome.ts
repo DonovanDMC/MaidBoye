@@ -8,6 +8,7 @@ import { memberFlags, userBadges } from "./Names.ts";
 import { checkSavedWebhook } from "./WebhookSetup.ts";
 
 import type MaidBoye from "../Client.ts";
+import type Webhook from "../db/Models/Webhook.ts";
 
 export const MAX_WELCOME = 500;
 
@@ -54,7 +55,8 @@ export function formatWelcome(gConfig: GuildConfig, member: Member, type: "join"
     };
 }
 
-export async function checkWelcome(client: MaidBoye, gConfig: GuildConfig): Promise<boolean> {
+/** The webhook, if welcome messages are set up and it still works */
+export async function checkWelcome(client: MaidBoye, gConfig: GuildConfig): Promise<Webhook | null> {
     return checkSavedWebhook(client, gConfig, "welcome");
 }
 
@@ -74,8 +76,9 @@ export async function sendWelcome(client: MaidBoye, member: Member, trigger: "ga
 }
 
 async function send(client: MaidBoye, gConfig: GuildConfig, member: Member, type: "join" | "leave"): Promise<boolean> {
-    if (!await checkWelcome(client, gConfig)) return false;
-    const { id, token } = gConfig.welcome.webhook!;
+    const webhook = await checkWelcome(client, gConfig);
+    if (webhook === null) return false;
+    const { id, token } = webhook;
     await client.rest.webhooks.execute(id, token, formatWelcome(gConfig, member, type));
     return true;
 }

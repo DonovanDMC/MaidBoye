@@ -201,7 +201,7 @@ export function LoggingTab({ entries, guild, session }: { entries: Array<LogEven
     );
 }
 
-export function WelcomeTab({ gConfig, guild, member, session }: { gConfig: GuildConfig; guild: Guild; member: Member; session: Session }): JSX.Element {
+export function WelcomeTab({ channel, gConfig, guild, member, session }: { channel: string | null; gConfig: GuildConfig; guild: Guild; member: Member; session: Session }): JSX.Element {
     const { welcome } = gConfig;
     const base = `/dashboard/guilds/${guild.id}/actions/welcome`;
     return (
@@ -211,7 +211,7 @@ export function WelcomeTab({ gConfig, guild, member, session }: { gConfig: Guild
                 <p>
                     <Badge on={welcome.enabled} />
                     {" "}
-                    {welcome.enabled && welcome.webhook !== null ? e(t("dashboard.guild.welcome.postingIn", channelName(guild, welcome.webhook.channelID))) : e(t("dashboard.guild.welcome.notSetUp"))}
+                    {welcome.enabled && channel !== null ? e(t("dashboard.guild.welcome.postingIn", channelName(guild, channel))) : e(t("dashboard.guild.welcome.notSetUp"))}
                 </p>
             </div>
             <form method="post" action={`${base}/messages`} class="panel">
@@ -295,7 +295,7 @@ export function LevelingTab({ gConfig, guild, member, session }: { gConfig: Guil
 
 export const ModlogToggles = ["MODLOG_CASE_EDITING_ENABLED", "MODLOG_CASE_DELETING_ENABLED", "MODLOG_MODIFY_OTHERS_CASES_ENABLED"] as const;
 
-export function ModerationTab({ cases, client, gConfig, guild, page, pages, session }: { cases: Array<ModLog>; client: MaidBoye; gConfig: GuildConfig; guild: Guild; page: number; pages: number; session: Session }): JSX.Element {
+export function ModerationTab({ cases, channel, client, gConfig, guild, page, pages, session }: { cases: Array<ModLog>; channel: string | null; client: MaidBoye; gConfig: GuildConfig; guild: Guild; page: number; pages: number; session: Session }): JSX.Element {
     const base = `/dashboard/guilds/${guild.id}/actions/moderation`;
     const { modlog } = gConfig;
     const current = { MODLOG_CASE_EDITING_ENABLED: modlog.caseEditingEnabled, MODLOG_CASE_DELETING_ENABLED: modlog.caseDeletingEnabled, MODLOG_MODIFY_OTHERS_CASES_ENABLED: modlog.modifyOthersCasesEnabled };
@@ -307,7 +307,7 @@ export function ModerationTab({ cases, client, gConfig, guild, page, pages, sess
                 <p>
                     <Badge on={modlog.enabled} />
                     {" "}
-                    {modlog.enabled && modlog.webhook !== null ? e(t("dashboard.guild.moderation.postingIn", channelName(guild, modlog.webhook.channelID))) : e(t("dashboard.guild.moderation.notSetUp"))}
+                    {modlog.enabled && channel !== null ? e(t("dashboard.guild.moderation.postingIn", channelName(guild, channel))) : e(t("dashboard.guild.moderation.notSetUp"))}
                 </p>
                 <form method="post" action={`${base}/settings`}>
                     <Csrf session={session} />
