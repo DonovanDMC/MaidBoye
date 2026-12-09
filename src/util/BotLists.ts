@@ -1,3 +1,5 @@
+import { ApplicationCommandOptionTypes, ApplicationCommandTypes } from "oceanic.js";
+
 import Config from "../config/Config.ts";
 
 import CommandHandler from "./cmd/CommandHandler.ts";
@@ -10,11 +12,15 @@ const log = getLogger("BotLists");
 const INTERVAL = 15 * 60_000;
 
 interface Stats {
+    avatarUrl: string;
     commandCount: number;
     guilds: number;
     latency: number;
+    name: string;
+    prefixCommands: Array<object>;
     shardCount: number;
     shards: Array<number>;
+    slashCommands: Array<object>;
     uptime: number;
     userCount: number;
     version: string;
@@ -32,8 +38,53 @@ function lists(id: string): Array<List> {
         { name: "discordextremelist.xyz", token: discordextremelistXyz, url: `https://discordextremelist.xyz/v2/bot/${id}/stats`, body: s => ({ guildCount: s.guilds, shardCount: s.shardCount }) },
         { name: "discord.place", token: discordPlace, url: `https://api.discord.place/bots/${id}/stats`, body: s => ({ command_count: s.commandCount, server_count: s.guilds }) },
         { name: "bumped.gg", token: bumpedGG, url: `https://bumped.gg/api/v1/bots/${id}/stats`, body: s => ({ serverCount: s.guilds, shardCount: s.shardCount }) },
-        { name: "discordplace.com", token: discordplaceCom, url: "https://discordplace.com/api/v1/bot/stats", body: s => ({ guildCount: s.guilds, userCount: s.userCount, latency: s.latency, shardCount: s.shardCount, uptime: s.uptime, version: s.version }) },
+        {
+            name: "discordplace.com",
+            token: discordplaceCom,
+            url: "https://discordplace.com/api/v1/bot/stats",
+            body: s => ({
+                name: s.name,
+                avatarUrl: s.avatarUrl,
+                slashCommands: s.slashCommands,
+                prefixCommands: s.prefixCommands,
+                guildCount: s.guilds,
+                userCount: s.userCount,
+                latency: s.latency,
+                shardCount: s.shardCount,
+                uptime: s.uptime,
+                version: s.version,
+            }),
+        },
     ];
+}
+
+// discordplace.com is a special snowflake, and I don't care to type this better
+function buildSlashCommands(): Array<object> {
+    const commands = CommandHandler.all.map(cmd => cmd.toJSON());
+    const slashCommands: Array<object> = [];
+    for (const cmd of commands) {
+        if (cmd.type === ApplicationCommandTypes.CHAT_INPUT) {
+            slashCommands.push({
+                name: cmd.name,
+                description: cmd.description,
+                options: cmd.options?.map(opt => ({
+                    name: opt.name,
+                    description: opt.description,
+                    type: ApplicationCommandOptionTypes[opt.type],
+                    required: !!opt.required,
+                    choices: "choices" in opt && opt.choices ? opt.choices.map(c => ({ name: c.name, value: c.value })) : [],
+                    minLength: "minLength" in opt ? opt.minLength : undefined,
+                    maxLength: "maxLength" in opt ? opt.maxLength : undefined,
+                    minValue: "minValue" in opt ? opt.minValue : undefined,
+                    maxValue: "maxValue" in opt ? opt.maxValue : undefined,
+                })) ?? [],
+            });
+        } else {
+            slashCommands.push({ name: cmd.name });
+        }
+    }
+
+    return slashCommands;
 }
 
 export async function postBotListStats(client: MaidBoye): Promise<void> {
@@ -43,9 +94,13 @@ export async function postBotListStats(client: MaidBoye): Promise<void> {
         shardCount: client.shards.size,
         shards: client.shards.map(shard => client.guilds.filter(guild => guild.shard.id === shard.id).length),
         latency: Math.floor(client.shards.reduce((a, b) => a + b.latency, 0) / client.shards.size),
-        uptime: process.uptime(),
-        version: Config.gitCommit,
-        userCount: client.users.size,
+        uptime: Math.floor(process.uptime()), // errors with decimals
+        version: `${Config.version}-${Config.gitCommit}`,
+        userCount: client.guilds.reduce((a, b) => a + b.memberCount, 0),
+        name: client.user.username,
+        avatarUrl: client.user.avatarURL("png"),
+        slashCommands: buildSlashCommands(),
+        prefixCommands: [],
     };
     const success: Array<string> = [], fail: Array<[name: string, details: string]> = [];
     for (const list of lists(client.user.id).filter(list => list.token !== null)) {
