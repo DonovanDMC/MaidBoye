@@ -38,7 +38,11 @@ const Config = new ConfigBuilder("MAIDBOYE")
     .subconfig("api", api => api
         .config("listener", { default: "127.0.0.1" })
         .config("port", { type: "integer", default: 8080 })
-        .config("url", { default: (api, root) => root.development ? `http://localhost:${api.port}` : "https://api.maid.gay" }))
+        .config("url", { default: (api, root) => root.development ? `http://localhost:${api.port}` : "https://api.maid.gay" })
+        // where people are sent after logging in to the dashboard
+        .config("dashboardURL", { default: (api, root) => root.development ? api.url : "https://maid.gay" })
+        // the dashboard's session is sent to this and every subdomain of it, so it works on both of the above
+        .config("cookieDomain", { default: (_api, root) => root.development ? null : "maid.gay" }))
 
     // stored data is encrypted with these, so they can never change
     .subconfig("encryption", encryption => encryption

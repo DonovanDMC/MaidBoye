@@ -9,7 +9,8 @@ import { getLogger } from "../../util/Logger.ts";
 import type MaidBoye from "../../Client.ts";
 import type { AnyPathMiddleware } from "@yiffy/bun-router";
 
-const COOKIE = "mb_dashboard";
+// renamed when it started being shared with subdomains, so an old one only for api.maid.gay can't get in the way
+const COOKIE = "mb_session";
 const SESSION_TTL = 7 * 86_400;
 const STATE_TTL = 10 * 60;
 const MAX_FORM = 64 * 1024;
@@ -28,7 +29,8 @@ const stateKey = (state: string): string => `dashboard:state:${state}`;
 const token = (): string => randomBytes(24).toString("base64url");
 
 function cookie(value: string, maxAge: number): string {
-    return `${COOKIE}=${value}; Path=/dashboard; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${Config.development ? "" : "; Secure"}`;
+    const domain = Config.api.cookieDomain === null ? "" : `; Domain=${Config.api.cookieDomain}`;
+    return `${COOKIE}=${value}; Path=/dashboard${domain}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${Config.development ? "" : "; Secure"}`;
 }
 
 function readCookie(req: Request): string | null {
@@ -119,7 +121,8 @@ export async function finishLogin(req: Request, client: MaidBoye): Promise<Respo
     };
     await Redis.send("SET", [sessionKey(session.id), JSON.stringify(session), "EX", String(SESSION_TTL)]);
     log.info(`${user.id} logged into the dashboard`);
-    return new Response(null, { status: 302, headers: { "Location": next, "Set-Cookie": cookie(session.id, SESSION_TTL) } });
+    // the callback is always on the api's url, they might have started from the other
+    return new Response(null, { status: 302, headers: { "Location": `${Config.api.dashboardURL}${next}`, "Set-Cookie": cookie(session.id, SESSION_TTL) } });
 }
 
 export async function logout(session: Session): Promise<Response> {
