@@ -246,6 +246,14 @@ export const Preferences: ConfigMenu<UserConfig> = {
                 set: async (config, value) => config.setPreference("DISABLE_VOTE_DMS", value),
             },
             {
+                ...describe("preferences", "vote-reminders"),
+                emoji: [emojis.default.pencil, "default"],
+                type: "boolean",
+                yesNo: true,
+                get: config => config.preferences.voteReminders,
+                set: async (config, value) => config.setPreference("VOTE_REMINDERS", value),
+            },
+            {
                 ...describe("preferences", "e621-no-flash"),
                 emoji: [emojis.shared.gif, "custom"],
                 type: "boolean",

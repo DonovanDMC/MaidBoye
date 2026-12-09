@@ -8,6 +8,7 @@ import { captureError, startErrorReporting } from "./util/ErrorReporting.ts";
 import { getLogger, startLogging } from "./util/Logger.ts";
 import { dateToReadable, elapsed, now } from "./util/Time.ts";
 import { stopTimedModeration } from "./util/TimedModeration.ts";
+import { stopVoteReminders } from "./util/Votes.ts";
 
 const log = getLogger("Launch");
 
@@ -51,6 +52,7 @@ async function shutdown(signal: string): Promise<void> {
     stopping = true;
     log.info(`Got ${signal}, shutting down`);
     stopTimedModeration();
+    stopVoteReminders();
     client.disconnect(false);
     await stopAPI();
     await DB.close();

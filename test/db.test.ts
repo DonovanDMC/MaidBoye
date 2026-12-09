@@ -16,6 +16,7 @@ const { purgeGuild } = await import("../src/util/GuildCleanup.ts");
 const { recordSnipe } = await import("../src/util/Snipes.ts");
 const { decrypt } = await import("../src/util/Encryption.ts");
 const { default: Vote } = await import("../src/db/Models/Vote.ts");
+const { takeDueReminders } = await import("../src/util/Votes.ts");
 const { createRouter } = await import("../src/api/index.ts");
 const { createHmac } = await import("node:crypto");
 const { ApplicationCommandOptionTypes } = await import("oceanic.js");
@@ -231,9 +232,44 @@ describe.skipIf(!enabled)("database", () => {
             for (let i = 0; i < 100 && dms.length === 0; i++) await Bun.sleep(10);
             expect(dms).toHaveLength(1);
             expect(dms[0]).toContain("Supporter");
+            // they haven't turned reminders on, so they're told about them
+            expect(dms[0]).toContain("Vote Reminders");
             delete process.env.MAIDBOYE_VOTES_DISCORD_BOT_LIST;
             expect((await fetch(`${server.url.href}votes/discordbotlist`, { method: "POST", body: "{}" })).status).toBe(404);
             await server.stop(true);
+        });
+
+        test("vote reminders, only for people who asked and only once", async () => {
+            const ago = (hours: number): Date => new Date(Date.now() - hours * 60 * 60_000);
+            const optIn = async (n: number): Promise<void> => {
+                await (await UserConfig.get(user(n))).setPreference("VOTE_REMINDERS", true);
+            };
+            await optIn(40);
+            await optIn(41);
+            await optIn(42);
+            await UserConfig.get(user(43));
+            // two lists ready at once, and one that isn't yet
+            await Vote.create({ list: "topgg", user: user(40), expiresAt: ago(0.1) });
+            await Vote.create({ list: "discordplace", user: user(40), expiresAt: ago(0.2) });
+            await Vote.create({ list: "discordlist", user: user(40), expiresAt: later() });
+            // voted again since, so the old one doesn't count
+            await Vote.create({ list: "topgg", user: user(41), expiresAt: ago(1) });
+            await DB`UPDATE votes SET created_at = NOW() - INTERVAL '13 hours' WHERE user_id = ${user(41)}`;
+            await Vote.create({ list: "topgg", user: user(41), expiresAt: later() });
+            // ran out too long ago to be worth it
+            await Vote.create({ list: "topgg", user: user(42), expiresAt: ago(7) });
+            // never asked
+            await Vote.create({ list: "topgg", user: user(43), expiresAt: ago(0.1) });
+
+            const due = await takeDueReminders();
+            expect([...due.keys()]).toEqual([user(40)]);
+            expect(due.get(user(40))!.sort()).toEqual(["discordplace", "topgg"]);
+            expect((await takeDueReminders()).size).toBe(0);
+
+            // turning it on later still catches ones that ran out recently
+            await (await UserConfig.get(user(43))).setPreference("VOTE_REMINDERS", true);
+            expect([...(await takeDueReminders()).keys()]).toEqual([user(43)]);
+            for (const n of [40, 41, 42, 43]) await Vote.deleteForUser(user(n));
         });
 
         test("deleting their data takes their votes", async () => {

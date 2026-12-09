@@ -60,6 +60,7 @@ export default {
             "default-yiff-type": { name: "Default Yiff Type", description: "Which kind `/yiff` shows you. This wins over the server's setting", short: "Which kind `/yiff` shows you" },
             "disable-marriage-requests": { name: "Disable Marriage Requests", description: "Stop people from proposing to you. You can still propose to them", short: "Stop people from proposing to you" },
             "disable-snipes": { name: "Disable Snipes", description: "Stop people from sniping your edited and deleted messages. You won't be able to snipe theirs either", short: "Stop people from sniping your messages" },
+            "vote-reminders": { name: "Vote Reminders", description: "Get a DM when you can vote for me again, on each list you voted on", short: "Get a DM when you can vote again" },
             "disable-vote-dms": { name: "Disable Vote DMs", description: "Stop me from thanking you in your DMs when you vote for me", short: "Stop the thank you DMs when you vote" },
             "e621-no-flash": { name: "E621 No Flash", description: "Hide flash posts in `/e621`" },
             "e621-no-video": { name: "E621 No Video", description: "Hide video posts in `/e621`" },
@@ -117,6 +118,9 @@ export default {
     },
     "vote": {
         thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/settings\`.`,
+        remindersHint: "-# Want a DM when you can vote again? Turn on **Vote Reminders** in `/settings`.",
+        reminder: (lists: string): string => `You can vote for me again on ${lists}! Thank you for keeping it up~`,
+        reminderFooter: "-# You can turn these reminders off in `/settings`.",
         milestone: (badge: string, votes: number): string => `Y-yay! You've voted **${votes}** times, so you've earned the ${badge} badge!`,
         description: "Vote for me, and see who votes the most",
         options: {

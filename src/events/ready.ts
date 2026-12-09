@@ -9,6 +9,7 @@ import { getLogger } from "../util/Logger.ts";
 import { track } from "../util/Stats.ts";
 import { ms } from "../util/Time.ts";
 import { startTimedModeration } from "../util/TimedModeration.ts";
+import { startVoteReminders } from "../util/Votes.ts";
 
 let ready = false;
 export default defineEvent("ready", async function readyEvent() {
@@ -30,6 +31,7 @@ export default defineEvent("ready", async function readyEvent() {
     setInterval(updatePresence, 1000);
     await registerCommands(this);
     startTimedModeration(this);
+    startVoteReminders(this);
     startGuildCleanup(this);
     startAutoPosting(this);
     startFurryBotStatus();
