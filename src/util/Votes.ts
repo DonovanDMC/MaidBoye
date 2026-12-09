@@ -13,16 +13,18 @@ import { discordTime } from "./Moderation.ts";
 
 import type MaidBoye from "../Client.ts";
 
-export const VoteLists: Record<VoteList, { name: string; url: (id: string) => string }> = {
-    topgg: { name: "top.gg", url: id => `https://top.gg/bot/${id}/vote` },
-    discordbotlist: { name: "discordbotlist.com", url: id => `https://discordbotlist.com/bots/${id}/upvote` },
-    discordlist: { name: "discordlist.gg", url: id => `https://discordlist.gg/bot/${id}/vote` },
-    discoverfluxpointdev: { name: "discover.fluxpoint.dev", url: id => `https://discover.fluxpoint.dev/bot/${id}` },
+export type VoteListEntry = Record<"name" | "url", string>;
+export const VoteLists: Record<VoteList, VoteListEntry> = {
+    topgg: { name: "top.gg", url: "https://top.gg/bot/879918811791388705/vote" },
+    discordbotlist: { name: "discordbotlist.com", url: "https://discordbotlist.com/bots/879918811791388705/upvote" },
+    discordlist: { name: "discordlist.gg", url: "https://discordlist.gg/bot/879918811791388705/vote" },
+    discoverfluxpointdev: { name: "discover.fluxpoint.dev", url: "https://discover.fluxpoint.dev/bot/879918811791388705" },
 };
 
 // lists that don't tell us when someone votes, so there's nothing to reward or count
 export const UntrackedVoteLists: Array<{ name: string; url: string }> = [
     { name: "discordbots.net", url: "https://discordbots.net/bot/4148-maid-boye" },
+    { name: "discordextremelist.xyz", url: "https://discordextremelist.xyz/en-US/bots/879918811791388705" },
 ];
 
 export const VOTE_COOLDOWN = 12 * 60 * 60_000;

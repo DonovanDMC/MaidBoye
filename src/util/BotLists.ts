@@ -11,13 +11,14 @@ interface Stats { guilds: number; shardCount: number; shards: Array<number> }
 interface List { body: (stats: Stats) => object; name: string; token: string | null; url: string }
 
 function lists(id: string): Array<List> {
-    const { topgg, discordBotList, discordList, discordBotsGG, discoverFluxpointDev } = Config.botLists;
+    const { topgg, discordBotList, discordList, discordBotsGG, discoverFluxpointDev, discordextremelistXyz } = Config.botLists;
     return [
         { name: "top.gg", token: topgg, url: `https://top.gg/api/bots/${id}/stats`, body: s => ({ server_count: s.guilds, shard_count: s.shardCount, shards: s.shards }) },
         { name: "discordbotlist.com", token: discordBotList, url: `https://discordbotlist.com/api/v1/bots/${id}/stats`, body: s => ({ guilds: s.guilds }) },
         { name: "discordlist.gg", token: discordList, url: `https://api.discordlist.gg/v0/bots/${id}/guilds`, body: s => ({ count: s.guilds }) },
         { name: "discord.bots.gg", token: discordBotsGG, url: `https://discord.bots.gg/api/v1/bots/${id}/stats`, body: s => ({ guildCount: s.guilds, shardCount: s.shardCount }) },
         { name: "discover.fluxpoint.dev", token: discoverFluxpointDev, url: `https://discover.fluxpoint.dev/api/bot/${id}/stats`, body: s => ({ servers: s.guilds, shards: s.shardCount }) },
+        { name: "discordextremelist.xyz", token: discordextremelistXyz, url: `https://discordextremelist.xyz/v2/bot/${id}/stats`, body: s => ({ guildCount: s.guilds, shardCount: s.shardCount }) },
     ];
 }
 

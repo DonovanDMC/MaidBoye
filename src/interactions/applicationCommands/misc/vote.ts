@@ -8,7 +8,7 @@ import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { UntrackedVoteLists, VoteLists } from "../../../util/Votes.ts";
+import { UntrackedVoteLists, VoteLists, type VoteListEntry } from "../../../util/Votes.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -62,11 +62,25 @@ export default new Command(import.meta.url, "vote")
             return;
         }
         const [latest, total] = await Promise.all([Vote.getLatest(interaction.user.id), Vote.getCount(interaction.user.id)]);
-        const lines = (Object.keys(VoteLists) as Array<VoteList>).map((list) => {
+        const lines: Array<string> = [];
+        const components = new ComponentBuilder<MessageActionRow>(4);
+
+        for (const [list, { name: label, url }] of Object.entries(VoteLists) as Array<[VoteList, VoteListEntry]>) {
+            components.addURLButton({ url, label });
             const vote = latest[list];
             const ready = vote === undefined || vote.expiresAt.getTime() <= Date.now();
-            return t("commands.vote.listLine", VoteLists[list].name, ready ? t("commands.vote.ready") : t("commands.vote.again", discordTime(vote.expiresAt, "R")));
-        });
+            lines.push(t("commands.vote.listLine", VoteLists[list].name, ready ? t("commands.vote.ready") : t("commands.vote.again", discordTime(vote.expiresAt, "R"))));
+        }
+
+        if (UntrackedVoteLists.length > 0) {
+            lines.push("", t("commands.vote.untracked"));
+        }
+
+        for (const { name: label, url } of UntrackedVoteLists) {
+            components.addURLButton({ url, label });
+            lines.push(`**${label}**`);
+        }
+
         await interaction.reply({
             embeds: makeEmbed(true, interaction.user)
                 .setTitle(t("commands.vote.title"))
@@ -74,16 +88,10 @@ export default new Command(import.meta.url, "vote")
                     t("commands.vote.intro"),
                     "",
                     ...lines,
-                    ...UntrackedVoteLists.map(list => t("commands.vote.listLine", list.name, t("commands.vote.untracked"))),
                     "",
                     t("commands.vote.count", total),
                 ].join("\n"))
                 .toJSON(true),
-            components: UntrackedVoteLists.reduce((row, list) => row.addURLButton({ url: list.url, label: list.name }), new ComponentBuilder<MessageActionRow>(4)
-                .addURLButton({ url: VoteLists.topgg.url(this.user.id), label: "top.gg" })
-                .addURLButton({ url: VoteLists.discordbotlist.url(this.user.id), label: "discordbotlist.com" })
-                .addURLButton({ url: VoteLists.discordlist.url(this.user.id), label: "discordlist.gg" })
-                .addURLButton({ url: VoteLists.discoverfluxpointdev.url(this.user.id), label: "discover.fluxpoint.dev" }))
-                .toJSON(),
+            components: components.toJSON(),
         });
     });
