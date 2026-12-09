@@ -20,7 +20,7 @@ export async function lookupOwner(client: Pick<Client, "rest">, id: string, toke
     }
 }
 
-export default async function fix(client: Pick<Client, "rest"> = new Client({ auth: `Bot ${Config.client.token}` })): Promise<void> {
+export default async function fix(client?: Pick<Client, "rest">): Promise<void> {
     // these guesses at managed are only kept if discord can't be asked, anything unsure is left as not ours so it's never deleted
     const sources = [
         // the modlog and welcome had their own managed bits in settings (256 and 2048)
@@ -43,6 +43,9 @@ export default async function fix(client: Pick<Client, "rest"> = new Client({ au
         else existing.managed ||= source.managed;
     }
 
+    // empty databases like in ci don't have the token or encryption key, and don't need them
+    if (webhooks.size === 0) return;
+    client ??= new Client({ auth: `Bot ${Config.client.token}` });
     const counts: Record<"failed" | "gone" | "ours" | "theirs", number> = { ours: 0, theirs: 0, gone: 0, failed: 0 };
     let checked = 0;
     for (const hook of webhooks.values()) {
