@@ -1,12 +1,9 @@
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
-import { commandOptions, handleCommand, Settings } from "../../../util/ConfigMenu.ts";
+import { canManage, configView, getConfigs } from "../../../util/ConfigMenu.ts";
 
 export default new Command(import.meta.url, "settings")
-    .setOptionsGetter(() => commandOptions(Settings))
-    .setPermissions("user", "MANAGE_GUILD")
     .setAck("ephemeral")
-    .setValidLocation(ValidLocation.GUILD)
-    .setGuildLookup(true)
-    .setExecutor(async function (interaction, _options, gConfig) {
-        await handleCommand(Settings, interaction, gConfig);
+    .setValidLocation(ValidLocation.BOTH)
+    .setExecutor(async function (interaction) {
+        await interaction.reply(configView(interaction.user, await getConfigs(interaction), canManage(interaction)));
     });

@@ -66,9 +66,7 @@ export default {
             "e621-no-video": { name: "E621 No Video", description: "Hide video posts in `/e621`" },
             "e621-thumbnail-type": { name: "E621 Thumbnail Type", description: "What to show for video posts in `/e621`. This wins over the server's setting", short: "What to show for e621 video posts" },
             "ephemeral": { name: "Ephemeral", description: "Make most of my replies to you only visible to you", short: "Make my replies only visible to you" },
-            "value": "What to set it to",
         },
-        description: "Change your preferences",
     },
     "rank": {
         level: (level: number): string => `Level ${level}`,
@@ -100,9 +98,9 @@ export default {
             "disable-snipes": { name: "Disable Snipes", description: "Turn off `/snipe` and `/editsnipe`" },
             "dm-blame": { name: "DM Blame", description: "Say who did it when I DM someone about being punished", short: "Say who did it in punishment DMs" },
             "level-up-announcements": { name: "Level Up Announcements", description: "Say so in the channel when someone levels up" },
-            "value": "What to set it to",
         },
-        description: "Change this server's settings",
+        menuTitle: "Settings",
+        description: "Change your preferences and this server's settings",
     },
     "shorten": {
         description: "Shorten a link with yiff.rocks",
@@ -118,7 +116,7 @@ export default {
         body: (code: string, url: string): string => `Code: \`${code}\`\nShort Link: [${url}](${url})`,
     },
     "vote": {
-        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/preferences\`.`,
+        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/settings\`.`,
         milestone: (badge: string, votes: number): string => `Y-yay! You've voted **${votes}** times, so you've earned the ${badge} badge!`,
         description: "Vote for me, and see who votes the most",
         options: {
