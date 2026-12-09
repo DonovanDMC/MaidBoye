@@ -1,4 +1,4 @@
-import { ActivityTypes, type PermissionName, Permissions, type UpdatePresenceOptions } from "oceanic.js";
+import { ActivityTypes, OAuthHelper, OAuthScopes, type PermissionName, Permissions, type UpdatePresenceOptions } from "oceanic.js";
 
 import { t } from "../i18n/index.ts";
 
@@ -84,8 +84,25 @@ export const InvitePermissionsList: Array<PermissionName> = [
     "MANAGE_THREADS",
     "SEND_MESSAGES_IN_THREADS",
     "MODERATE_MEMBERS",
+    "ADD_REACTIONS",
+    "USE_APPLICATION_COMMANDS",
+    "CREATE_PUBLIC_THREADS",
+    "CREATE_PRIVATE_THREADS",
 ];
 export const InvitePermissions = InvitePermissionsList.reduce((a, b) => a | Permissions[b], 0n);
+
+/** Discord's own invite link. It comes back to /links/invite/done with the state, see src/api/routes/links.tsx */
+export function discordInviteURL(clientID: string, state: string, guild?: string): string {
+    return OAuthHelper.constructURL({
+        clientID,
+        guildID: guild,
+        permissions: String(InvitePermissions),
+        redirectURI: Links.inviteRedirectURI,
+        responseType: "code",
+        scopes: [OAuthScopes.BOT, OAuthScopes.APPLICATIONS_COMMANDS, OAuthScopes.IDENTIFY],
+        state,
+    });
+}
 
 export const ModeratorPermissions: Array<PermissionName> = [
     "KICK_MEMBERS",
