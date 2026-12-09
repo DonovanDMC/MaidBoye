@@ -34,7 +34,7 @@ export default {
     },
     home: {
         title: "Servers",
-        welcome: "H-hi! This is where you can change how I work.",
+        welcome: "H-hi! This is where you can change how I work.. b-be gentle.",
         loginPrompt: "Log in with Discord to change your preferences and the settings of servers you manage.",
         hello: (name: string): string => `H-hi, ${name}!`,
         manage: "Servers you manage",

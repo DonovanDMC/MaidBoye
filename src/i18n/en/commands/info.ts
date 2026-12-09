@@ -1,6 +1,6 @@
 export default {
     info: {
-        description: "Learn a little about me..",
+        description: "Get to know me a little..",
         headings: { stats: "Stats", developers: "Developers", other: "Other" },
         labels: {
             systemMemory: "System Memory",

@@ -1,7 +1,7 @@
 // coins come in already formatted, with the coin emoji
 export default {
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary", crates: "Crates" },
-    found: (item: string): string => `Oh, and I found ${item} while cleaning! It's yours now.`,
+    found: (item: string): string => `Oh, and I found ${item} while cleaning! I saved it for you~`,
     inventory: {
         description: "See someone's items",
         options: { user: "Whose items to show (default: yours)" },
@@ -29,8 +29,8 @@ export default {
         sections: "See the rest with /shop list section",
         title: "Maid's Shop",
         lewdTitle: "The Back Room",
-        lewdIntro: "U-um, these are the.. other things. P-please don't tell anyone where you got them..",
-        intro: (balance: string): string => `H-hi! Here's what I have for sale. You have ${balance}.`,
+        lewdIntro: "U-um, these are the.. other things. P-please don't tell anyone where you got them.. o-or how I knew what they're for.",
+        intro: (balance: string): string => `H-hi! Take your time and look around~ You have ${balance}.`,
         line: (item: string, price: string, description: string, artist: string | null): string => `${item} - ${price}\n-# ${description}${artist === null ? "" : ` · art by ${artist}`}`,
         notForSale: "S-sorry, that isn't for sale..",
         notEnough: (cost: string, balance: string): string => `S-sorry, that costs ${cost}, and you only have ${balance}..`,
@@ -38,8 +38,8 @@ export default {
         cosmeticsIntro: "Make your `/rank` card your own! Once you buy one, put it on with `/equip`.",
         cosmeticLine: (item: string, price: string, owned: boolean): string => `${item} - ${owned ? "*owned*" : price}`,
         alreadyOwned: (item: string): string => `U-um, you already have ${item}.. You can put it on with \`/equip\`!`,
-        boughtCosmetic: (item: string, cost: string, balance: string): string => `T-thank you! ${item} is yours, for ${cost}.\nYou have ${balance} left. Put it on with \`/equip\`!`,
-        bought: (item: string, cost: string, balance: string): string => `T-thank you! Here's ${item}, for ${cost}.\nYou have ${balance} left.`,
+        boughtCosmetic: (item: string, cost: string, balance: string): string => `T-thank you! ${item} is yours, for ${cost}.\nYou have ${balance} left. Put it on with \`/equip\`, I want to see~`,
+        bought: (item: string, cost: string, balance: string): string => `T-thank you! Here's ${item}, for ${cost}. Come see me again soon~\nYou have ${balance} left.`,
     },
     currency: {
         defaultName: "pawprints",
@@ -63,21 +63,21 @@ export default {
     },
     daily: {
         description: "Get your daily coins",
-        done: (coins: string, streak: number, balance: string): string => `Y-yay, here you go! ${coins}${streak > 1 ? ` (that's a **${streak}** day streak!)` : ""}\nYou have ${balance} now.`,
-        wait: (time: string): string => `U-um, you already got your daily coins.. You can get more ${time}.`,
+        done: (coins: string, streak: number, balance: string): string => `Y-yay, here you go, I saved these just for you~ ${coins}${streak > 1 ? ` (that's a **${streak}** day streak!)` : ""}\nYou have ${balance} now.`,
+        wait: (time: string): string => `U-um, you already got your daily coins.. Missing me already? You can get more ${time}.`,
     },
     weekly: {
         description: "Get your weekly coins, a thank you for voting",
         notVoter: "U-um, weekly coins are a thank you for voting for me.. `/vote links` shows where you can, then come back!",
-        done: (coins: string, balance: string): string => `T-thank you for voting for me! Here's ${coins}.\nYou have ${balance} now.`,
+        done: (coins: string, balance: string): string => `T-thank you for voting for me! It means a lot.. Here's ${coins}.\nYou have ${balance} now.`,
         wait: (time: string): string => `U-um, you already got your weekly coins.. You can get more ${time}.`,
     },
     chores: {
         description: "Help me with my chores for a few coins",
         list: (): Array<string> => ["dust the shelves", "fold the laundry", "wash the dishes", "sweep the floors", "water the plants", "make the beds", "polish the silverware", "fluff the pillows"],
         lewdList: (): Array<string> => ["change the sheets.. again", "put the toys back in the drawer", "get the stains out of the couch", "air out the bedroom after last night", "find where the lube rolled off to", "untangle the leashes", "wipe down the mirror on the ceiling", "wash all the latex"],
-        done: (chore: string, coins: string, balance: string): string => `T-thank you for helping me ${chore}! Here's ${coins} for your trouble.\nYou have ${balance} now.`,
-        wait: (time: string): string => `U-um, I don't have any more chores right now.. Come back ${time}?`,
+        done: (chore: string, coins: string, balance: string): string => `T-thank you for helping me ${chore}! It's nicer with you around.. Here's ${coins} for your trouble.\nYou have ${balance} now.`,
+        wait: (time: string): string => `U-um, I don't have any more chores right now.. Come back ${time}? I'll be waiting~`,
     },
     give: {
         description: "Give some of your coins to someone",
@@ -85,7 +85,7 @@ export default {
         self: "H-hey! You can't give coins to yourself..",
         bot: "U-um, bots don't need coins..",
         notEnough: (balance: string): string => `S-sorry, you only have ${balance}..`,
-        done: (coins: string, user: string, balance: string): string => `Okay! I gave ${coins} to ${user}.\nYou have ${balance} left.`,
+        done: (coins: string, user: string, balance: string): string => `Okay! I gave ${coins} to ${user}. That's so sweet of you~\nYou have ${balance} left.`,
     },
     equip: {
         description: "Change how your rank card looks",
@@ -97,7 +97,7 @@ export default {
         notOwned: "S-sorry, you don't have that one.. You can buy it in `/shop`!",
         defaultAccent: "Default (purple)",
         defaultBackground: "Default (your banner)",
-        done: (item: string): string => `Y-yay! You're wearing ${item} now. Take a look with \`/rank\`!`,
+        done: (item: string): string => `Y-yay! You're wearing ${item} now, and it suits you.. Take a look with \`/rank\`!`,
         removed: (slot: string): string => `Okay, your ${slot} is back to the default.`,
         reset: "Okay, your rank card is back to the default look.",
     },
@@ -128,8 +128,8 @@ export default {
         notEnough: (bet: string, balance: string): string => `S-sorry, you can't bet ${bet}, you only have ${balance}..`,
         balance: (balance: string): string => `-# You have ${balance} now.`,
         coinflip: {
-            won: (side: string, coins: string): string => `I flipped the coin, and it's **${side}**! Y-yay, you won ${coins}!`,
-            lost: (side: string, coins: string): string => `I flipped the coin, and it's **${side}**.. S-sorry, you lost ${coins}..`,
+            won: (side: string, coins: string): string => `I flipped the coin, and it's **${side}**! Y-yay, you won ${coins}! Lucky you~`,
+            lost: (side: string, coins: string): string => `I flipped the coin, and it's **${side}**.. S-sorry, you lost ${coins}.. I'll make it up to you?`,
             edge: (coins: string): string => `I flipped the coin, and it.. l-landed on its side!? Nobody wins, so I'll keep your ${coins}..`,
         },
         slots: {
@@ -139,12 +139,12 @@ export default {
         },
         russianroulette: {
             lived: (bullets: number, coins: string): string => `*click* You lived through ${bullets} ${bullets === 1 ? "bullet" : "bullets"}! Y-you won ${coins}!`,
-            died: (coins: string): string => `*bang* Y-you died.. and lost ${coins}..`,
+            died: (coins: string): string => `*bang* Y-you died.. and lost ${coins}.. P-please don't scare me like that..`,
         },
     },
     search: {
         description: "Look around for coins with me",
-        pick: "W-where should we look?",
+        pick: "W-where should we look? Just the two of us~",
         taken: "U-um, we already looked there..",
         places: {
             "couch": { name: "The Couch", found: (coins: string): string => `I dug through the couch cushions with you and found ${coins}!` },
@@ -154,7 +154,7 @@ export default {
             "attic": { name: "The Attic", found: (coins: string): string => `There was an old box in the attic with ${coins} inside!` },
             "kitchen-drawer": { name: "The Kitchen Drawer", found: (coins: string): string => `The junk drawer had ${coins} in it, under all the rubber bands.` },
             "coat-closet": { name: "The Coat Closet", found: (coins: string): string => `You found ${coins} in an old coat!` },
-            "apron": { name: "My Apron", found: (coins: string): string => `H-hey! That's my apron! ..Fine, you can keep the ${coins}.` },
+            "apron": { name: "My Apron", found: (coins: string): string => `H-hey! That's my apron! ..Fine, you can keep the ${coins}. B-but you owe me.` },
             "fountain": { name: "The Fountain", found: (coins: string): string => `You fished ${coins} out of the fountain. I-I don't think we're supposed to do that..` },
             "behind-the-fridge": { name: "Behind the Fridge", found: (coins: string): string => `${coins} rolled out from behind the fridge!` },
             "mailbox": { name: "The Mailbox", found: (coins: string): string => `Someone mailed you ${coins}!` },
@@ -173,14 +173,14 @@ export default {
         description: "Ask around for some coins",
         people: (): Array<string> => ["a kind old lady", "the mail carrier", "a passing fox", "the bartender", "a sleepy wolf", "a rich dragon", "your neighbor", "a lost tourist"],
         lewdPeople: (): Array<string> => ["a horny stallion", "someone in a leather harness", "a very friendly otter", "a guy with a suspicious bulge", "a dom in a suit"],
-        gave: (person: string, coins: string): string => `I asked ${person} for you, and they gave you ${coins}!`,
+        gave: (person: string, coins: string): string => `I asked ${person} for you, and they gave you ${coins}! I-I think they liked you~`,
         lewdGave: (person: string, coins: string): string => `${person} gave you ${coins}.. a-as long as you call them daddy..`,
         refused: (person: string): string => `I asked ${person} for you, but they said no.. S-sorry..`,
     },
     perform: {
         description: "Put on a lewd show for tips",
         acts: (): Array<string> => ["danced on the pole", "gave a lap dance", "posed for some lewd pictures", "did a slow strip tease", "put on a show on webcam", "twerked on stage"],
-        done: (act: string, coins: string): string => `You ${act}, and the crowd tipped you ${coins}! I-I couldn't look..`,
+        done: (act: string, coins: string): string => `You ${act}, and the crowd tipped you ${coins}! I-I couldn't look.. okay, maybe I looked a little.`,
         item: (item: string): string => `Someone threw ${item} on stage! It's yours now.`,
     },
 };

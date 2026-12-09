@@ -198,7 +198,7 @@ export default {
         alreadyHave: "U-um, you already have that role..",
         dontHave: "U-um, you don't have that role..",
         cantManage: (join: boolean): string => `S-sorry, I can't ${join ? "give you" : "take away"} that role, it's as high as my highest role or higher.. Could you ask a server admin?`,
-        joined: (role: string): string => `There, you have <@&${role}> now!`,
+        joined: (role: string): string => `There, you have <@&${role}> now! It looks good on you~`,
         left: (role: string): string => `There, you don't have <@&${role}> anymore!`,
         alreadyAdded: "U-um, people can already pick that role..",
         confirmTitle: "Are You Sure?",

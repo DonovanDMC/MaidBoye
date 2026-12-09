@@ -10,7 +10,7 @@ export default {
         openGlobal: "Open Global Avatar",
         openExternally: "Open Externally",
         openSauce: "Open Sauce",
-        self: (url: string): string => `T-that's me! If you'd like the full picture, it's [here](${url})..`,
+        self: (url: string): string => `T-that's me! You want a closer look? It's [here](${url}).. d-don't stare too long.`,
         hasServerAvatar: "They have a server avatar, their global one is in the corner.",
     },
     "delete-data": {
@@ -37,7 +37,7 @@ export default {
     "help": {
         description: "Get some help",
         title: "Help",
-        body: (discord: string): string => `H-hi! All of my commands are listed in Discord's command menu, just type \`/\` to see them. If you need any more help than that, you can ask in my [support server](${discord})!`,
+        body: (discord: string): string => `H-hi! Need me for something? All of my commands are listed in Discord's command menu, just type \`/\` to see them. If you need any more help than that, you can ask in my [support server](${discord})!`,
     },
     "leaderboard": {
         coinsTitle: (global: boolean): string => (global ? "Richest Users" : "Richest Users In This Server"),
@@ -74,8 +74,8 @@ export default {
         unranked: "Unranked",
         rankOf: (rank: number, total: number): string => `Rank #${rank.toLocaleString()} of ${total.toLocaleString()}`,
         levelUpTitle: "Level Up!",
-        levelUp: (user: string, from: number, to: number, gained: string): string => `Y-yay! ${user} leveled up from **${from}** to **${to}**!${gained}`,
-        levelUpDM: (server: string, from: number, to: number, gained: string): string => `Y-yay! You leveled up in **${server}** from **${from}** to **${to}**!${gained}\n\n(I sent this here because I can't send messages in the channel you leveled up in..)`,
+        levelUp: (user: string, from: number, to: number, gained: string): string => `Y-yay! ${user} leveled up from **${from}** to **${to}**! I'm so proud of you~${gained}`,
+        levelUpDM: (server: string, from: number, to: number, gained: string): string => `Y-yay! You leveled up in **${server}** from **${from}** to **${to}**! I'm so proud of you~${gained}\n\n(I sent this here because I can't send messages in the channel you leveled up in..)`,
         rolesGained: (roles: string): string => `\n\nRoles Gained:\n${roles}`,
         description: "See someone's level and rank",
         options: { user: "Whose rank to show (default: yours)" },
@@ -117,9 +117,9 @@ export default {
         body: (code: string, url: string): string => `Code: \`${code}\`\nShort Link: [${url}](${url})`,
     },
     "vote": {
-        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you!\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/settings\`.`,
+        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you, you must really like me~\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/settings\`.`,
         remindersHint: "-# Want a DM when you can vote again? Turn on **Vote Reminders** in `/settings`.",
-        reminder: (lists: string): string => `You can vote for me again on ${lists}! Thank you for keeping it up~`,
+        reminder: (lists: string): string => `H-hi, it's me again.. You can vote for me again on ${lists}! I-I missed you~`,
         reminderFooter: "-# You can turn these reminders off in `/settings`.",
         milestone: (badge: string, votes: number): string => `Y-yay! You've voted **${votes}** times, so you've earned the ${badge} badge!`,
         description: "Vote for me, and see who votes the most",
@@ -140,7 +140,7 @@ export default {
         again: (time: string): string => `you can vote again ${time}`,
         untracked: "The lists below don't tell me when you vote, so I can't give you anything for it.. but it still helps!",
         listLine: (list: string, status: string): string => `**${list}**: ${status}`,
-        intro: "Voting helps more people find me.. t-thank you!",
+        intro: "Voting helps more people find me.. b-but you'll always be my favorite~",
         count: (total: number): string => `You've voted for me **${total.toLocaleString()}** ${plural("time", total)}!`,
     },
 };
