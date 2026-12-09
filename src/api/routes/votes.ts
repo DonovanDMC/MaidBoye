@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 import Config from "../../config/Config.ts";
 import { getLogger } from "../../util/Logger.ts";
 import { type IncomingVote, recordVote } from "../../util/Votes.ts";
@@ -86,6 +88,22 @@ export function readDiscordPlace(headers: Headers, raw: string, secret: string):
     return { list: "discordplace", test: body?.test === true, user };
 }
 
+export function readBumpedGG(headers: Headers, raw: string, secret: string): IncomingVote | Response {
+    const sig = headers.get("x-bumped-signature");
+    if (!sig) return unauthorized();
+    const parts = Object.fromEntries(sig.split(",").map(p => p.split("=", 2))) as { t: string; v1: string };
+    const t = Number(parts.t);
+    if (!t || Math.abs(Date.now() / 1000 - t) > 300) return unauthorized();
+    const expected = createHmac("sha256", secret).update(`${parts.t}.`).update(sig).digest();
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    const given = Buffer.from(parts.v1 ?? "", "hex");
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) return unauthorized();
+    const body = parse(raw) as { data: { expires_at: string; id: string; user: { id: string }; weight: number }; type: string } | null;
+    const user = str(body?.data.user.id);
+    if (!body || user === null || !ID.test(user)) return invalid("Invalid user.");
+    return { list: "bumpedgg", test: body.type === "webhook.test", user, expiresAt: new Date(body.data.expires_at), weight: body.data.weight, externalID: body.data.id };
+}
+
 // a jwt whose signature we can't check, only used once the authorization header has proven who sent it
 function verifyUnsigned(raw: string): Record<string, unknown> | null {
     const payload = raw.trim().split(".")[1];
@@ -108,4 +126,5 @@ export default function votes(router: Router, client: MaidBoye): void {
     route("/votes/discordlist", readDiscordList, () => Config.votes.discordList);
     route("/votes/discoverfluxpointdev", readDiscoverFluxpointDev, () => Config.votes.discoverFluxpointDev);
     route("/votes/discordplace", readDiscordPlace, () => Config.votes.discordPlace);
+    route("/votes/bumpedgg", readBumpedGG, () => Config.votes.bumpedGG);
 }
