@@ -145,5 +145,5 @@ export default function votes(router: Router, client: MaidBoye): void {
     route("/votes/discoverfluxpointdev", readDiscoverFluxpointDev, () => Config.votes.discoverFluxpointDev);
     route("/votes/discordplace", readDiscordPlace, () => Config.votes.discordPlace);
     route("/votes/bumpedgg", readBumpedGG, () => Config.votes.bumpedGG);
-    route("/votes/discordplacecom", readBumpedGG, () => Config.votes.discordplaceCom);
+    route("/votes/discordplacecom", readDiscordplaceCom, () => Config.votes.discordplaceCom);
 }
