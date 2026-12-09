@@ -11,7 +11,7 @@ import type { Guild } from "oceanic.js";
 
 const dot = emojis.default.dot;
 
-interface InviteInfo { permissions: string; source: string | null; user: string | null }
+interface InviteInfo { permissions: string; source: string | null; state?: string | null; user: string | null }
 
 export async function postGuildNotice(client: MaidBoye, guild: Guild, joined: boolean): Promise<void> {
     const owner = guild.ownerID === null ? null : await client.getUser(guild.ownerID);
@@ -29,7 +29,7 @@ export async function postGuildNotice(client: MaidBoye, guild: Guild, joined: bo
     if (raw !== null) {
         const info = JSON.parse(raw) as InviteInfo;
         const inviter = info.user === null ? null : await client.getUser(info.user);
-        lines.push("", t("developer.guilds.inviteInfo"), `${dot} ${t("developer.guilds.inviter")}: ${inviter === null ? t("developer.guilds.unknown") : `${inviter.tag} (${inviter.id})`}`, `${dot} ${t("developer.guilds.source")}: ${info.source ?? t("developer.guilds.unknown")}`, `${dot} ${t("developer.guilds.permissions")}: ${info.permissions}`);
+        lines.push("", t("developer.guilds.inviteInfo"), `${dot} ${t("developer.guilds.inviter")}: ${inviter === null ? t("developer.guilds.unknown") : `${inviter.tag} (${inviter.id})`}`, `${dot} ${t("developer.guilds.source")}: ${info.source ?? (info.state ? t("developer.guilds.unreadableState", info.state) : t("developer.guilds.unknown"))}`, `${dot} ${t("developer.guilds.permissions")}: ${info.permissions}`);
     }
     await executeWebhook(client, "guilds", {
         embeds: new EmbedBuilder()

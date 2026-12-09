@@ -34,6 +34,7 @@ export default {
         source: "Source",
         permissions: "Permissions",
         unknown: "Unknown",
+        unreadableState: (state: string): string => `Unknown (couldn't read \`${state}\`)`,
         title: (joined: boolean): string => (joined ? "Guild Joined" : "Guild Left"),
     },
     // the votes webhook

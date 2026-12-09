@@ -1,5 +1,5 @@
 // makes the invite link state for a new bot list, so invites from it are counted under its name
-// `bun scripts/botlist.ts <source> [client id]`, like `bun scripts/botlist.ts top.gg`. it's added to lists.txt, and an existing one is shown instead of made again
+// `bun scripts/botlist.ts <source> [client id]`, like `bun scripts/botlist.ts top.gg`. it's added to doc/botlist-states.md, and an existing one is shown instead of made again
 import { discordInviteURL, Links } from "../src/util/Constants.ts";
 
 // prod's, since the .env here is usually the beta bot's
@@ -7,7 +7,7 @@ const PROD_CLIENT_ID = "879918811791388705";
 
 // what /links/invite/done accepts, see inviteSource in src/api/routes/links.tsx
 const SOURCE = /^[\w.-]{1,50}$/;
-const FILE = `${import.meta.dir}/../lists.txt`;
+const FILE = `${import.meta.dir}/../doc/botlist-states.md`;
 const HEADERS = ["Source", "Encoded"] as const;
 
 interface Entry { encoded: string; source: string }
@@ -48,7 +48,7 @@ else {
     entry = { source, encoded: Buffer.from(JSON.stringify({ d: Date.now(), s: source })).toString("base64url") };
     entries.push(entry);
     await Bun.write(FILE, render(entries));
-    console.log(`Added ${source} to lists.txt:`);
+    console.log(`Added ${source} to doc/botlist-states.md:`);
 }
 console.log(`Encoded: ${entry.encoded}`);
 console.log(`Invite:  ${Links.invite}?state=${entry.encoded}`);

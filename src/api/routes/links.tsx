@@ -41,10 +41,12 @@ export default function links(router: Router, client: MaidBoye): void {
         } catch (err) {
             getLogger("Invites").warn("Failed to get who invited us:", err);
         }
-        const source = inviteSource(query.get("state") ?? "");
+        const state = query.get("state") ?? "", source = inviteSource(state);
+        // some lists cut the state off, so keep what came in to see where it's from
+        if (source === null) getLogger("Invites").warn(`Couldn't read the invite state for ${guild}: ${state.slice(0, 100)}`);
         await multi([
             ["INCR", "invites"],
-            ["SETEX", `invites:${guild}`, 15, JSON.stringify({ user, source, permissions: query.get("permissions") })],
+            ["SETEX", `invites:${guild}`, 15, JSON.stringify({ user, source, state: source === null ? state.slice(0, 100) : null, permissions: query.get("permissions") })],
             ...(source === null ? [] : [["INCR", `invites:bySource:${source}`] as Command]),
         ]);
         return new Response(await (<InviteDonePage />), { headers: { "Content-Type": "text/html; charset=utf-8" } });
