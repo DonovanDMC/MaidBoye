@@ -19,6 +19,11 @@ export const VoteLists: Record<VoteList, { name: string; url: (id: string) => st
     discordlist: { name: "discordlist.gg", url: id => `https://discordlist.gg/bot/${id}/vote` },
 };
 
+// lists that don't tell us when someone votes, so there's nothing to reward or count
+export const UntrackedVoteLists: Array<{ name: string; url: string }> = [
+    { name: "discordbots.net", url: "https://discordbots.net/bot/4148-maid-boye" },
+];
+
 export const VOTE_COOLDOWN = 12 * 60 * 60_000;
 
 export interface IncomingVote {

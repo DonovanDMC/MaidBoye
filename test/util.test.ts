@@ -260,6 +260,18 @@ describe("staff audit", () => {
     });
 });
 
+test("/links/invite sends them to discord's invite, keeping the state", async () => {
+    const { createRouter } = await import("../src/api/index.ts");
+    const { discordInviteURL } = await import("../src/util/Constants.ts");
+    const { default: Config } = await import("../src/config/Config.ts");
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: createRouter({ user: { id: Config.client.id }, ready: true, guilds: new Map() } as never).toRoutes() });
+    const location = async (query: string): Promise<string | null> => (await fetch(`${server.url.href}links/invite${query}`, { redirect: "manual" })).headers.get("location");
+    expect(await location("?state=abc&guild=123")).toBe(discordInviteURL(Config.client.id, "abc", "123"));
+    // the default is "bot"
+    expect(new URL((await location(""))!).searchParams.get("state")).toBe("eyJkIjoxNjc2ODEzNTMxNjA5LCJzIjoiYm90In0");
+    await server.stop(true);
+});
+
 test("bugsink links", async () => {
     const { bugsinkLink } = await import("../src/util/ErrorReporting.ts");
     const id = "ec904c13f20e4d319465f6fc3ffa37a2";

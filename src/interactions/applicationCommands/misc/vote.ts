@@ -8,7 +8,7 @@ import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { VoteLists } from "../../../util/Votes.ts";
+import { UntrackedVoteLists, VoteLists } from "../../../util/Votes.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -74,14 +74,15 @@ export default new Command(import.meta.url, "vote")
                     t("commands.vote.intro"),
                     "",
                     ...lines,
+                    ...UntrackedVoteLists.map(list => t("commands.vote.listLine", list.name, t("commands.vote.untracked"))),
                     "",
                     t("commands.vote.count", total),
                 ].join("\n"))
                 .toJSON(true),
-            components: new ComponentBuilder<MessageActionRow>(3)
+            components: UntrackedVoteLists.reduce((row, list) => row.addURLButton({ url: list.url, label: list.name }), new ComponentBuilder<MessageActionRow>(4)
                 .addURLButton({ url: VoteLists.topgg.url(this.user.id), label: "top.gg" })
                 .addURLButton({ url: VoteLists.discordbotlist.url(this.user.id), label: "discordbotlist.com" })
-                .addURLButton({ url: VoteLists.discordlist.url(this.user.id), label: "discordlist.gg" })
+                .addURLButton({ url: VoteLists.discordlist.url(this.user.id), label: "discordlist.gg" }))
                 .toJSON(),
         });
     });

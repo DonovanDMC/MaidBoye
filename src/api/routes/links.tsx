@@ -1,8 +1,6 @@
-import { OAuthHelper, OAuthScopes } from "oceanic.js";
-
 import Config from "../../config/Config.ts";
 import { type Command, multi } from "../../db/Redis.ts";
-import { InvitePermissions, Links } from "../../util/Constants.ts";
+import { discordInviteURL, Links } from "../../util/Constants.ts";
 import { getLogger } from "../../util/Logger.ts";
 import { InviteDonePage } from "../Pages.tsx";
 
@@ -55,17 +53,7 @@ export default function links(router: Router, client: MaidBoye): void {
     router.new("/links/:link", "GET").handle((req) => {
         if (req.params.link === "invite") {
             const query = new URL(req.url).searchParams;
-            return Response.redirect(OAuthHelper.constructURL({
-                clientID: Config.client.id,
-                disableGuildSelect: false,
-                guildID: query.get("guild") ?? undefined,
-                permissions: String(InvitePermissions),
-                prompt: "consent",
-                redirectURI: Links.inviteRedirectURI,
-                responseType: "code",
-                scopes: [OAuthScopes.BOT, OAuthScopes.APPLICATIONS_COMMANDS, OAuthScopes.IDENTIFY],
-                state: query.get("state") ?? DEFAULT_STATE,
-            }), 302);
+            return Response.redirect(discordInviteURL(Config.client.id, query.get("state") ?? DEFAULT_STATE, query.get("guild") ?? undefined), 302);
         }
         const target = Redirects[req.params.link];
         return target === undefined ? new Response("Invalid Link", { status: 404 }) : Response.redirect(target, 302);

@@ -136,6 +136,7 @@ export default {
         title: "Vote For Me",
         ready: "you can vote now!",
         again: (time: string): string => `you can vote again ${time}`,
+        untracked: "they don't tell me when you vote, so I can't give you anything for it.. but it still helps!",
         listLine: (list: string, status: string): string => `**${list}**: ${status}`,
         intro: "Voting helps more people find me.. t-thank you!",
         count: (total: number): string => `You've voted for me **${total.toLocaleString()}** ${plural("time", total)}!`,
