@@ -78,7 +78,13 @@ export async function rewardVote(vote: Vote): Promise<{ coins: number; crates: n
     return { coins, crates: vote.weight };
 }
 
-export async function getCoinLeaderboard(page: number, perPage: number): Promise<{ total: number; values: Array<{ balance: number; user: string }> }> {
+/** With only, just the people it says yes to, like the members of a server */
+export async function getCoinLeaderboard(page: number, perPage: number, only?: (user: string) => boolean): Promise<{ total: number; values: Array<{ balance: number; user: string }> }> {
+    if (only !== undefined) {
+        // coins aren't per server, so everyone with any is checked. far fewer people have coins than are in big servers
+        const all = (await DB<Array<{ balance: number; user: string }>>`SELECT id AS user, balance FROM users WHERE balance > 0 ORDER BY balance DESC, id`).filter(row => only(row.user));
+        return { values: all.slice((page - 1) * perPage, page * perPage), total: all.length };
+    }
     const [values, [{ total }]] = await Promise.all([
         DB<Array<{ balance: number; user: string }>>`SELECT id AS user, balance FROM users WHERE balance > 0 ORDER BY balance DESC, id LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
         DB<[{ total: number }]>`SELECT COUNT(*)::INT AS total FROM users WHERE balance > 0`,

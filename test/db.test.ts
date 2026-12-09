@@ -285,6 +285,15 @@ describe.skipIf(!enabled)("database", () => {
             expect(await voterBadges(user(13))).toEqual([]);
         });
 
+        test("the coin leaderboard for only some people, like a server's members", async () => {
+            const all = await getCoinLeaderboard(1, 100);
+            const members = new Set([user(13)]);
+            const { values, total } = await getCoinLeaderboard(1, 2, id => members.has(id));
+            expect(total).toBe(1);
+            expect(values).toEqual(all.values.filter(entry => entry.user === user(13)));
+            expect((await getCoinLeaderboard(2, 2, id => members.has(id))).values).toEqual([]);
+        });
+
         test("a server's currency", async () => {
             const gConfig = await GuildConfig.get(GUILD);
             await gConfig.edit({ currency_name: "paws", currency_emoji: "🐾" });

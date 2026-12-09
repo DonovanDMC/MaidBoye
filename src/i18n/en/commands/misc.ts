@@ -40,14 +40,13 @@ export default {
         body: (discord: string): string => `H-hi! All of my commands are listed in Discord's command menu, just type \`/\` to see them. If you need any more help than that, you can ask in my [support server](${discord})!`,
     },
     "leaderboard": {
-        coinsTitle: "Richest Users",
+        coinsTitle: (global: boolean): string => (global ? "Richest Users" : "Richest Users In This Server"),
         coinsEmpty: "N-nobody has any coins yet..",
         coinsLine: (position: number, name: string, coins: string): string => `${position}.) **${name}** - ${coins}`,
-        description: "See who's the highest level",
+        description: "See who's the highest level or has the most coins",
         options: {
-            global: "Everyone, across every server",
-            server: "Just this server",
-            coins: "Who has the most coins",
+            levels: { description: "Who's the highest level", options: { server: "In this server", global: "Across every server, where each server you're in counts separately" } },
+            coins: { description: "Who has the most coins", options: { server: "Out of this server's members", global: "Out of everyone" } },
             page: "Which page to show",
         },
         empty: "N-nobody's on the leaderboard yet..",

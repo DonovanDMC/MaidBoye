@@ -12,19 +12,26 @@ import { elapsed, now } from "../../../util/Time.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
-export type LeaderboardType = "global" | "server" | "coins";
+export type LeaderboardKind = "levels" | "coins";
+export type LeaderboardScope = "server" | "global";
+export type LeaderboardType = `${LeaderboardKind}-${LeaderboardScope}`;
+
+// buttons on leaderboards from before both had a scope
+const OLD_TYPES: Record<string, LeaderboardType> = { global: "levels-global", server: "levels-server", coins: "coins-global" };
+export const leaderboardType = (type: string): LeaderboardType => OLD_TYPES[type] ?? type as LeaderboardType;
 
 export async function getPage(this: MaidBoye, interaction: CommandInteraction<ValidLocation.GUILD> | ComponentInteraction<ValidLocation.GUILD>, type: LeaderboardType, page: number): Promise<InteractionContent> {
     const start = now();
+    const [kind, scope] = type.split("-") as [LeaderboardKind, LeaderboardScope];
     let lines: Array<string>, total: number;
     const position = (i: number): number => ((page - 1) * Leaderboard.perPage) + i + 1;
-    if (type === "coins") {
+    if (kind === "coins") {
         const currency = await getCurrency(interaction.guildID);
-        const result = await getCoinLeaderboard(page, Leaderboard.perPage);
+        const result = await getCoinLeaderboard(page, Leaderboard.perPage, scope === "server" ? (user): boolean => interaction.guild.members.has(user) : undefined);
         total = result.total;
         lines = await Promise.all(result.values.map(async (entry, i) => t("commands.leaderboard.coinsLine", position(i), (await this.getUser(entry.user))?.tag ?? entry.user, formatCoins(entry.balance, currency))));
     } else {
-        const result = await getLeaderboard(type === "global" ? null : interaction.guildID, page);
+        const result = await getLeaderboard(scope === "global" ? null : interaction.guildID, page);
         total = result.total;
         lines = await Promise.all(result.values.map(async (entry, i) => {
             const user = await this.getUser(entry.user);
@@ -32,12 +39,12 @@ export async function getPage(this: MaidBoye, interaction: CommandInteraction<Va
         }));
     }
     const pages = Math.ceil(total / Leaderboard.perPage);
-    if (total === 0) return { content: t(type === "coins" ? "commands.leaderboard.coinsEmpty" : "commands.leaderboard.empty") };
+    if (total === 0) return { content: t(kind === "coins" ? "commands.leaderboard.coinsEmpty" : "commands.leaderboard.empty") };
     if (lines.length === 0) return { content: t("common.onlyPages", pages) };
     const nav = (to: number): string => State.new(interaction.user.id, "leaderboard", "nav").with("page", to).with("type", type).encode();
     return {
         embeds: makeEmbed(true, interaction.user)
-            .setTitle(type === "coins" ? t("commands.leaderboard.coinsTitle") : t("commands.leaderboard.title", type === "global"))
+            .setTitle(kind === "coins" ? t("commands.leaderboard.coinsTitle", scope === "global") : t("commands.leaderboard.title", scope === "global"))
             .setDescription(lines.join("\n"))
             .setFooter(t("commands.leaderboard.footer", t("common.page", page, pages), elapsed(start)), Icons.bot)
             .toJSON(true),
@@ -49,15 +56,17 @@ export async function getPage(this: MaidBoye, interaction: CommandInteraction<Va
     };
 }
 
-const pageOption = (): CommandOption => new Command.Option(ApplicationCommandOptionTypes.NUMBER, "page");
+// a group of server and global, so each one shows up on its own when picking a command
+const group = (name: LeaderboardKind): CommandOption => new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND_GROUP, name)
+    .addOptions((["server", "global"] as const).map(scope => new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, scope)
+        .addOption(new Command.Option(ApplicationCommandOptionTypes.NUMBER, "page"))));
 type CommandOption = InstanceType<typeof Command.Option>;
 
 export default new Command(import.meta.url, "leaderboard")
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "global").addOption(pageOption()))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "server").addOption(pageOption()))
-    .addOption(new Command.Option(ApplicationCommandOptionTypes.SUB_COMMAND, "coins").addOption(pageOption()))
-    .setOptionsParser(interaction => ({
-        type: interaction.data.options.getSubCommand<[LeaderboardType]>(true)[0],
+    .addOption(group("levels"))
+    .addOption(group("coins"))
+    .setOptionsParser((interaction): { page: number; type: LeaderboardType } => ({
+        type: interaction.data.options.getSubCommand<[LeaderboardKind, LeaderboardScope]>(true).join("-") as LeaderboardType,
         // a number option, so it could be 2.5 or -1
         page: Math.max(1, Math.floor(interaction.data.options.getNumber("page") ?? 1)),
     }))
