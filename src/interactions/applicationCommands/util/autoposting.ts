@@ -53,6 +53,9 @@ export async function enableError(client: MaidBoye, entry: AutoPostingEntry): Pr
         case "ALREADY_ENABLED": return t("commands.autoposting.alreadyEnabled");
         case "WEBHOOK_DELETED": return t("commands.autoposting.webhookDeleted");
         case "NSFW_CHECK_FAILED": return t("commands.autoposting.needsNSFW", entry.typeName, entry.channelID);
+        case "NO_CHANNEL_ACCESS": return t("commands.autoposting.needsAccess", entry.typeName, entry.channelID);
+        case "INCONSISTENT_STATE": return t("commands.autoposting.inconsistent");
+        case "CHECK_FAILED": return t("commands.autoposting.checkFailed");
         default: return addCheckMessage(check, entry.type, entry.channelID);
     }
 }
@@ -253,7 +256,7 @@ export default new Command(import.meta.url, "autoposting")
                 }
                 const notes = entry.status === AutoPostingStatus.REPEATED_FAILURES
                     ? t("commands.autoposting.autoDisabled", Links.discord)
-                    : t("commands.autoposting.manuallyDisabled");
+                    : (entry.status === AutoPostingStatus.DISABLED ? t("commands.autoposting.manuallyDisabled") : t("commands.autoposting.nsfwCheckDisabled"));
                 await interaction.reply(confirm(interaction.user.id, "enable", shrinkUUID(entry.id), t("commands.autoposting.confirmEnable", describeEntry(entry), notes)));
                 return;
             }

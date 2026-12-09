@@ -22,6 +22,9 @@ export default {
         alreadyEnabled: "U-um, that entry is already turned on..",
         webhookDeleted: "S-sorry, I turned that entry off because its webhook was deleted, so I can't turn it back on.. You'll need to remove it and add it again.",
         needsNSFW: (type: string, channel: string): string => `H-hey! I can only post **${type}** in an nsfw channel.. If you make <#${channel}> nsfw, you can try again.`,
+        needsAccess: (type: string, channel: string): string => `S-sorry, I can't see <#${channel}>, so I can't make sure it's nsfw before posting **${type}**.. If you let me view it, you can try again.`,
+        inconsistent: "S-sorry, something's wrong with that entry's channel and webhook.. You'll need to remove it and add it again.",
+        checkFailed: "S-sorry, I couldn't check that entry right now.. Try again in a bit.",
         failureTitle: "Autoposting Turned Off",
         failure: (type: string): string => `autoposting of **${type}**`,
         disabledTitle: "Autoposting Turned Off",
@@ -72,6 +75,7 @@ export default {
         confirmEnable: (entry: string, note: string): string => `${sure(`turn autoposting ${entry} back on`)}\n\n${note}`,
         autoDisabled: (support: string): string => `I turned this one off because posting kept failing.. If it keeps happening, please let us know in my support server! (${support})`,
         manuallyDisabled: "Someone turned this one off.",
+        nsfwCheckDisabled: "I turned this one off because I couldn't make sure the channel was nsfw.",
     },
     editsnipe: {
         description: "See the last message someone edited in a channel",

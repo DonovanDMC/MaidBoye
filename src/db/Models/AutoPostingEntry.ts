@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-enum-comparison */
 import { EmbedBuilder } from "@oceanicjs/builders";
 import { DiscordRESTError, JSONErrorCodes, UncachedError, type AnyGuildChannelWithoutThreads, type ExecuteWebhookOptions } from "oceanic.js";
 
@@ -105,6 +104,9 @@ export const AutoPostingFailures = new WebhookFailures<AutoPostingEntry>({
 });
 
 export type AddCheck = "MAX_ENABLED" | "MAX_PER_TYPE" | "CHANNEL_ALREADY_ENABLED";
+export type EnableCheck = "ALREADY_ENABLED" | "WEBHOOK_DELETED" | "NSFW_CHECK_FAILED" | "NO_CHANNEL_ACCESS" | "INCONSISTENT_STATE" | "CHECK_FAILED";
+// WEBHOOK_FAILED means checkWebhook disabled the entry or counted a failure, SKIPPED means it couldn't be checked right now
+export type NSFWCheck = "OK" | "NOT_NSFW" | "NO_CHANNEL_ACCESS" | "INCONSISTENT_STATE" | "WEBHOOK_FAILED" | "SKIPPED";
 
 export default class AutoPostingEntry {
     static MAX_ENABLED = 30;
@@ -183,118 +185,95 @@ export default class AutoPostingEntry {
         return readableConstant(AutoPostingTypes[this.type]);
     }
 
-    async canEnable(client: MaidBoye): Promise<AddCheck | "ALREADY_ENABLED" | "WEBHOOK_DELETED" | "NSFW_CHECK_FAILED" | true> {
+    private async channelGone(client: MaidBoye, notify: boolean, isRetry: boolean): Promise<NSFWCheck> {
+        const hook = await this.checkWebhook(client);
+        // checkWebhook has already disabled the entry or counted the failure
+        if (hook === null) return "WEBHOOK_FAILED";
+        if (hook !== this.channelID) return this.moved(client, hook, notify, isRetry);
+        // something has gone wrong and we're not sure what, consider the entire setup broken
+        await this.disable(AutoPostingStatus.INCONSISTENT_STATE);
+        getLogger("AutoPosting").warn(`[${this.id}] channel lookup for ${this.channelID} failed, but webhook lookup for ${this.webhook.id} still points to it?`);
+        if (notify) await this.notifyDisabled(client, t("commands.autoposting.nsfwDisabledInconsistent", this.typeName));
+        return "INCONSISTENT_STATE";
+    }
+
+    // the webhook was moved to another channel, so check that one instead
+    private async moved(client: MaidBoye, channel: string, notify: boolean, isRetry: boolean): Promise<NSFWCheck> {
+        const oldChannel = this.channelID;
+        await DB`UPDATE autoposting SET channel_id = ${channel} WHERE id = ${this.id}`;
+        this.channelID = channel;
+        getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName}" has been moved from channel ${oldChannel} to ${this.channelID}`);
+        return isRetry ? "SKIPPED" : this.checkNSFW(client, notify, true);
+    }
+
+    private async noAccess(client: MaidBoye, notify: boolean, isRetry: boolean): Promise<NSFWCheck> {
+        const hook = await this.checkWebhook(client);
+        if (hook === null) return "WEBHOOK_FAILED";
+        if (hook !== this.channelID) return this.moved(client, hook, notify, isRetry);
+        await this.disable(AutoPostingStatus.NO_CHANNEL_ACCESS);
+        getLogger("AutoPosting").info(`[${this.id}] autoposting of "${this.typeName}" has been disabled in channel ${this.channelID} of guild ${this.guildID} due to being unable to read the channel`);
+        if (notify) await this.notifyDisabled(client, t("commands.autoposting.nsfwDisabledAccess", this.typeName));
+        return "NO_CHANNEL_ACCESS";
+    }
+
+    private async notifyDisabled(client: MaidBoye, description: string): Promise<void> {
+        await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
+            embeds: new EmbedBuilder()
+                .setTitle(t("commands.autoposting.disabledTitle"))
+                .setTimestamp(new Date().toISOString())
+                .setAuthor("Maid Boye", Icons.bot)
+                .setDescription(description)
+                .setColor(Colors.gold)
+                .toJSON(true),
+        }).catch(() => null);
+    }
+
+    async canEnable(client: MaidBoye): Promise<AddCheck | EnableCheck | true> {
         if (this.status === AutoPostingStatus.ENABLED) return "ALREADY_ENABLED";
         if (this.status === AutoPostingStatus.WEBHOOK_DELETED) return "WEBHOOK_DELETED";
         const addCheck = await AutoPostingEntry.canAdd(this.type, this.guildID, this.channelID);
         if (addCheck !== true) return addCheck;
-        if (!await this.checkNSFW(client)) return "NSFW_CHECK_FAILED";
-        return true;
+        // it's already off, so don't tell the channel it was turned off
+        switch (await this.checkNSFW(client, false)) {
+            case "OK": return true;
+            case "NOT_NSFW": return "NSFW_CHECK_FAILED";
+            case "NO_CHANNEL_ACCESS": return "NO_CHANNEL_ACCESS";
+            case "INCONSISTENT_STATE": return "INCONSISTENT_STATE";
+            // checkWebhook may have changed the status
+            case "WEBHOOK_FAILED": return (this.status as AutoPostingStatus) === AutoPostingStatus.WEBHOOK_DELETED ? "WEBHOOK_DELETED" : "CHECK_FAILED";
+            case "SKIPPED": return "CHECK_FAILED";
+        }
     }
 
-    async checkNSFW(client: MaidBoye, isRetry = false): Promise<boolean | null> {
-        if (!AutoPostingNSFW.includes(this.type)) return true;
-        let channel: AnyGuildChannelWithoutThreads | undefined, deleted = false, missingAccess = false, obfuscated = false;
+    async checkNSFW(client: MaidBoye, notify = true, isRetry = false): Promise<NSFWCheck> {
+        if (!AutoPostingNSFW.includes(this.type)) return "OK";
+        // during an outage, or after we've left (the entry is purged later)
+        if (!client.guilds.has(this.guildID)) {
+            getLogger("AutoPosting").debug(`[${this.id}] skipping the nsfw check, guild ${this.guildID} isn't available`);
+            return "SKIPPED";
+        }
+
+        let channel: AnyGuildChannelWithoutThreads;
         try {
             channel = await this.getChannel(client);
-            obfuscated = channel.isObfuscated;
         } catch (err) {
-            check: {
-                if (err instanceof DiscordRESTError) {
-                    // channel was deleted
-                    if (err.code === JSONErrorCodes.UNKNOWN_CHANNEL) {
-                        deleted = true;
-                        break check;
-                    }
-
-                    // we don't have access to the channel anymore
-                    if (err.code === JSONErrorCodes.MISSING_ACCESS) {
-                        missingAccess = true;
-                        break check;
-                    }
-                }
-
-                throw err;
-            }
+            if (!(err instanceof DiscordRESTError)) throw err;
+            if (err.code === (JSONErrorCodes.UNKNOWN_CHANNEL as number)) return this.channelGone(client, notify, isRetry);
+            if (err.code === (JSONErrorCodes.MISSING_ACCESS as number)) return this.noAccess(client, notify, isRetry);
+            throw err;
         }
 
-        if (deleted) {
-            const hook = await this.checkWebhook(client);
-            if (hook !== null) {
-                if (this.channelID === hook) {
-                    // something has gone wrong and we're not sure what, consider the entire setup broken
-                    await this.disable(AutoPostingStatus.INCONSISTENT_STATE);
-                    getLogger("AutoPosting").warn(`[${this.id}] channel lookup for ${this.channelID} failed, but webhook lookup for ${this.webhook.id} still points to it?`);
-                    await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
-                        embeds: new EmbedBuilder()
-                            .setTitle(t("commands.autoposting.disabledTitle"))
-                            .setTimestamp(new Date().toISOString())
-                            .setAuthor("Maid Boye", Icons.bot)
-                            .setDescription(t("commands.autoposting.nsfwDisabledInconsistent", this.typeName))
-                            .setColor(Colors.gold)
-                            .toJSON(true),
-                    }).catch(() => null);
-                    return null;
-                } else {
-                    // webhook's channel changed, and the old channel no longer exists
-                    const oldChannel = this.channelID;
-                    await DB`UPDATE autoposting SET channel_id = ${hook} WHERE id = ${this.id}`;
-                    this.channelID = hook;
-                    getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName} has been moved from channel ${oldChannel} to ${this.channelID}`);
-                    return isRetry ? null : this.checkNSFW(client, true);
-                }
-            }
-
-            // channel no longer exists, webhook check failed and already disabled the entry
-            return false;
-        }
-
-        // we consider obfuscated (channels we can't see) the same as missing access because we can't see the real nsfw value
-        if (missingAccess || obfuscated) {
-            const hook = await this.checkWebhook(client);
-            // webhook no longer exists, the check will disable the entry
-            if (hook === null) return null;
-            // the webhook and channel both exist but we can't read the channel
-            if (this.channelID === hook) {
-                await this.disable(AutoPostingStatus.NO_CHANNEL_ACCESS);
-                getLogger("AutoPosting").info(`[${this.id}] autoposting of "${this.typeName}" has been disabled in channel ${this.channelID} of guild ${this.guildID} due to being unable to read the channel`);
-                await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
-                    embeds: new EmbedBuilder()
-                        .setTitle(t("commands.autoposting.disabledTitle"))
-                        .setTimestamp(new Date().toISOString())
-                        .setAuthor("Maid Boye", Icons.bot)
-                        .setDescription(t("commands.autoposting.nsfwDisabledAccess", this.typeName))
-                        .setColor(Colors.gold)
-                        .toJSON(true),
-                }).catch(() => null);
-            } else {
-                const oldChannel = this.channelID;
-                await DB`UPDATE autoposting SET channel_id = ${hook} WHERE id = ${this.id}`;
-                this.channelID = hook;
-                getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName} has been moved from channel ${oldChannel} to ${this.channelID}`);
-            }
-
-            return null;
-        }
-
-        if (!channel) return null;
+        // obfuscated channels don't have the real nsfw value
+        if (channel.isObfuscated) return this.noAccess(client, notify, isRetry);
 
         if (!("nsfw" in channel) || !channel.nsfw) {
             await this.disable(AutoPostingStatus.FAILED_NSFW_CHECK);
             getLogger("AutoPosting").info(`[${this.id}] autoposting of "${this.typeName}" has been disabled in channel ${this.channelID} of guild ${this.guildID} due to the nsfw check failing`);
-            await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
-                embeds: new EmbedBuilder()
-                    .setTitle(t("commands.autoposting.disabledTitle"))
-                    .setTimestamp(new Date().toISOString())
-                    .setAuthor("Maid Boye", Icons.bot)
-                    .setDescription(t("commands.autoposting.nsfwDisabled", this.typeName))
-                    .setColor(Colors.gold)
-                    .toJSON(true),
-            }).catch(() => null);
-            return false;
+            if (notify) await this.notifyDisabled(client, t("commands.autoposting.nsfwDisabled", this.typeName));
+            return "NOT_NSFW";
         }
 
-        return true;
+        return "OK";
     }
 
     async checkWebhook(client: MaidBoye): Promise<string | null> {
@@ -325,7 +304,7 @@ export default class AutoPostingEntry {
 
     async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<string | null> {
         if (this.status !== AutoPostingStatus.ENABLED) return null;
-        if (!await this.checkNSFW(client)) return null;
+        if (await this.checkNSFW(client) !== "OK") return null;
         try {
             return (await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, { ...options, wait: true })).id;
         } catch (err) {
