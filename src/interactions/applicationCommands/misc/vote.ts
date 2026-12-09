@@ -1,14 +1,14 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
 
-import Vote, { type VoteList } from "../../../db/Models/Vote.ts";
+import Vote from "../../../db/Models/Vote.ts";
 import { t } from "../../../i18n/index.ts";
 import Command, { type CommandInteraction, type ComponentInteraction } from "../../../util/cmd/Command.ts";
 import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { UntrackedVoteLists, VoteLists, type VoteListEntry } from "../../../util/Votes.ts";
+import { UntrackedVoteLists, VoteLists, type VoteList, type VoteListEntry } from "../../../util/Votes.ts";
 
 import type MaidBoye from "../../../Client.ts";
 

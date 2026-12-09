@@ -1,6 +1,6 @@
 import Config from "../config/Config.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
-import Vote, { type VoteList } from "../db/Models/Vote.ts";
+import Vote from "../db/Models/Vote.ts";
 import { t } from "../i18n/index.ts";
 
 import { type AchievementID, checkAchievements, unlockedText } from "./Achievements.ts";
@@ -13,21 +13,22 @@ import { discordTime } from "./Moderation.ts";
 
 import type MaidBoye from "../Client.ts";
 
-export type VoteListEntry = Record<"name" | "url", string>;
-export const VoteLists: Record<VoteList, VoteListEntry> = {
-    topgg: { name: "top.gg", url: "https://top.gg/bot/879918811791388705/vote" },
-    discordbotlist: { name: "discordbotlist.com", url: "https://discordbotlist.com/bots/879918811791388705/upvote" },
-    discordlist: { name: "discordlist.gg", url: "https://discordlist.gg/bot/879918811791388705/vote" },
-    discoverfluxpointdev: { name: "discover.fluxpoint.dev", url: "https://discover.fluxpoint.dev/bot/879918811791388705" },
-};
+const hour = (n: number): number => n * 60 * 60_000;
+export interface VoteListEntry { cooldown: number; name: string; url: string }
+export const VoteLists = {
+    topgg: { cooldown: hour(12), name: "top.gg", url: "https://top.gg/bot/879918811791388705/vote" },
+    discordbotlist: { cooldown: hour(12), name: "discordbotlist.com", url: "https://discordbotlist.com/bots/879918811791388705/upvote" },
+    discordlist: { cooldown: hour(12), name: "discordlist.gg", url: "https://discordlist.gg/bot/879918811791388705/vote" },
+    discoverfluxpointdev: { cooldown: hour(12), name: "discover.fluxpoint.dev", url: "https://discover.fluxpoint.dev/bot/879918811791388705" },
+    discordplace: { cooldown: hour(24), name: "discord.place", url: "https://discord.place/bots/879918811791388705" },
+} satisfies Record<string, VoteListEntry>;
+export type VoteList = keyof typeof VoteLists;
 
 // lists that don't tell us when someone votes, so there's nothing to reward or count
 export const UntrackedVoteLists: Array<{ name: string; url: string }> = [
     { name: "discordbots.net", url: "https://discordbots.net/bot/4148-maid-boye" },
     { name: "discordextremelist.xyz", url: "https://discordextremelist.xyz/en-US/bots/879918811791388705" },
 ];
-
-export const VOTE_COOLDOWN = 12 * 60 * 60_000;
 
 export interface IncomingVote {
     expiresAt?: Date;
@@ -93,7 +94,7 @@ export async function recordVote(client: MaidBoye, incoming: IncomingVote): Prom
         user: incoming.user,
         weight: incoming.weight,
         externalID: incoming.externalID,
-        expiresAt: incoming.expiresAt ?? new Date(Date.now() + VOTE_COOLDOWN),
+        expiresAt: incoming.expiresAt ?? new Date(Date.now() + VoteLists[incoming.list].cooldown),
     });
     if (vote === null) {
         log.debug(`Ignoring a repeat of ${incoming.user}'s vote on ${VoteLists[incoming.list].name}`);

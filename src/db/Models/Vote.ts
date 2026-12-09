@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import DB from "../DB.ts";
 
-export type VoteList = "topgg" | "discordbotlist" | "discordlist" | "discoverfluxpointdev";
+import type { VoteList } from "../../util/Votes.ts";
 
 export interface VoteData {
     created_at: Date;
