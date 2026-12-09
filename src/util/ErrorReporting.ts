@@ -5,8 +5,9 @@ import Config from "../config/Config.ts";
 import { getLogger } from "./Logger.ts";
 
 const SENSITIVE_HEADERS = ["authorization", "cookie", "proxy-authorization"];
-// we register our own process handlers, bugsink ignores sessions, and the framework ones are for frameworks we don't use
-const UNUSED_INTEGRATIONS = ["OnUncaughtException", "OnUnhandledRejection", "ProcessSession", "BunServer", "Express", "Fastify", "Hapi", "Hono", "Koa", "Nitro"];
+// only the general ones. the rest are for libraries we don't use (express, pg, openai..), and on bun they need a preload or bundler plugin, without one they only warn at startup.
+// left out on purpose: our own process handlers replace OnUncaughtException and OnUnhandledRejection, and bugsink ignores sessions, so BunServer is added back without them
+const KEPT_INTEGRATIONS = new Set(["EventFilters", "FunctionToString", "LinkedErrors", "Dedupe", "RequestData", "NodeSystemError", "Console", "Http", "Fetch", "ContextLines", "Context", "Modules", "BunHttpServer"]);
 
 export function startErrorReporting(): void {
     if (Config.bugsinkDSN === null) return;
@@ -18,7 +19,7 @@ export function startErrorReporting(): void {
         // otherwise every outgoing request gets sentry-trace and baggage headers
         tracePropagationTargets: [],
         integrations: integrations => [
-            ...integrations.filter(integration => !UNUSED_INTEGRATIONS.includes(integration.name)),
+            ...integrations.filter(integration => KEPT_INTEGRATIONS.has(integration.name)),
             Sentry.bunServerIntegration({ sessions: false }),
         ],
         beforeSend(event) {
