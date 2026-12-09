@@ -5,6 +5,7 @@ import Config from "../config/Config.ts";
 // versions after the first start with v<number>:, anything without one is version 1
 // 1: the old bot's, aes-256-cbc as "<iv>:<data>" in hex. only read now, snipes made with it expire within 6 hours
 // 2: aes-256-gcm as "v2:<iv>:<tag>:<data>" in base64url, so changed data fails instead of decrypting to garbage
+// the database has a type for each, encrypted_text_v2 for this one, so a new version needs its own
 export const CURRENT_VERSION = 2;
 
 let baseKey: Buffer | undefined;

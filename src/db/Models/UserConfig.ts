@@ -80,6 +80,7 @@ export default class UserConfig {
     static TABLE = "users";
     private _data!: UserConfigData;
     private _preferences!: bigint;
+    // the sha256 of it, see getByIDAndAPIKey
     apikey!: string | null;
     createdAt!: Date;
     id: string;
