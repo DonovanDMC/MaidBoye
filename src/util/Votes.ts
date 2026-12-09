@@ -17,6 +17,7 @@ export const VoteLists: Record<VoteList, { name: string; url: (id: string) => st
     topgg: { name: "top.gg", url: id => `https://top.gg/bot/${id}/vote` },
     discordbotlist: { name: "discordbotlist.com", url: id => `https://discordbotlist.com/bots/${id}/upvote` },
     discordlist: { name: "discordlist.gg", url: id => `https://discordlist.gg/bot/${id}/vote` },
+    discoverfluxpointdev: { name: "discover.fluxpoint.dev", url: id => `https://discover.fluxpoint.dev/bot/${id}` },
 };
 
 // lists that don't tell us when someone votes, so there's nothing to reward or count

@@ -82,7 +82,8 @@ export default new Command(import.meta.url, "vote")
             components: UntrackedVoteLists.reduce((row, list) => row.addURLButton({ url: list.url, label: list.name }), new ComponentBuilder<MessageActionRow>(4)
                 .addURLButton({ url: VoteLists.topgg.url(this.user.id), label: "top.gg" })
                 .addURLButton({ url: VoteLists.discordbotlist.url(this.user.id), label: "discordbotlist.com" })
-                .addURLButton({ url: VoteLists.discordlist.url(this.user.id), label: "discordlist.gg" }))
+                .addURLButton({ url: VoteLists.discordlist.url(this.user.id), label: "discordlist.gg" })
+                .addURLButton({ url: VoteLists.discoverfluxpointdev.url(this.user.id), label: "discover.fluxpoint.dev" }))
                 .toJSON(),
         });
     });

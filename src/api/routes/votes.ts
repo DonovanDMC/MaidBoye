@@ -70,6 +70,14 @@ export function readDiscordList(headers: Headers, raw: string, secret: string): 
     return { list: "discordlist", test: body.is_test === true, user };
 }
 
+export function readDiscoverFluxpointDev(headers: Headers, raw: string, secret: string): IncomingVote | Response {
+    if (!safeEqual(headers.get("authorization") ?? "", secret)) return unauthorized();
+    const body = parse(raw) as { user: { id: string } } | null;
+    const user = str(body?.user.id);
+    if (user === null || !ID.test(user)) return invalid("Invalid user.");
+    return { list: "discoverfluxpointdev", test: false, user };
+}
+
 // a jwt whose signature we can't check, only used once the authorization header has proven who sent it
 function verifyUnsigned(raw: string): Record<string, unknown> | null {
     const payload = raw.trim().split(".")[1];
@@ -90,4 +98,5 @@ export default function votes(router: Router, client: MaidBoye): void {
     route("/votes/topgg", (headers, raw, secret) => readTopgg(headers, raw, secret, client.user.id), () => Config.votes.topgg);
     route("/votes/discordbotlist", readDiscordBotList, () => Config.votes.discordBotList);
     route("/votes/discordlist", readDiscordList, () => Config.votes.discordList);
+    route("/votes/discoverfluxpointdev", readDiscoverFluxpointDev, () => Config.votes.discoverFluxpointDev);
 }
