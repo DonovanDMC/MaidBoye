@@ -1,4 +1,5 @@
 import { Middleware, Router } from "@yiffy/bun-router";
+import Debug from "@yiffy/debug";
 
 import Config from "../config/Config.ts";
 import { captureError } from "../util/ErrorReporting.ts";
@@ -31,9 +32,14 @@ function withHeaders(res: Response): Response {
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
+const IGNORE_ROUTES = new Set(["/health", "/online"]);
 export function createRouter(client: MaidBoye): Router {
     const router = new Router({ trailingSlash: "ignore" });
-    router.useAll(Middleware.DebugLog("api:"));
+    router.useAll(Middleware.Inject((req) => {
+        const path = new URL(req.url).pathname;
+        if (IGNORE_ROUTES.has(path)) return;
+        Debug(`api:${req.method}`, req.url);
+    }));
     router.useAll(Middleware.ModifyResponse(withHeaders));
     router.useAll(Middleware.Recover({
         handler: (err, req) => {
