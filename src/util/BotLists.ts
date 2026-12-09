@@ -2,6 +2,7 @@ import Config from "../config/Config.ts";
 
 import CommandHandler from "./cmd/CommandHandler.ts";
 import { getLogger } from "./Logger.ts";
+import { plural } from "./Strings.ts";
 
 import type MaidBoye from "../Client.ts";
 
@@ -32,18 +33,28 @@ export async function postBotListStats(client: MaidBoye): Promise<void> {
         shardCount: client.shards.size,
         shards: client.shards.map(shard => client.guilds.filter(guild => guild.shard.id === shard.id).length),
     };
-    await Promise.all(lists(client.user.id).filter(list => list.token !== null).map(async (list) => {
+    const success: Array<string> = [], fail: Array<[name: string, details: string]> = [];
+    for (const list of lists(client.user.id).filter(list => list.token !== null)) {
         const res = await fetch(list.url, {
             method: "POST",
             headers: { "Authorization": list.token!, "Content-Type": "application/json", "User-Agent": Config.userAgent },
             body: JSON.stringify(list.body(stats)),
             signal: AbortSignal.timeout(15_000),
         }).catch((err: unknown) => {
-            log.warn(`Failed to post to ${list.name}:`, err);
+            fail.push([list.name, String(err)]);
             return null;
         });
-        if (res && !res.ok) log.warn(`${list.name} responded with ${res.status} ${res.statusText}`);
-    }));
+
+        if (res) {
+            if (res.ok) success.push(list.name);
+            else fail.push([list.name, `request returned ${res.status} ${res.statusText}`]);
+        }
+    }
+
+    log.info(`Successfully posted to ${success.length} ${plural("list", success.length)}: ${success.join(", ")}`);
+    if (fail.length > 0) {
+        log.warn(`Failed to post to ${fail.length} ${plural("list", fail.length)}:\n${fail.map(f => `${f[0]}: ${f[1]}`).join("\n")}`);
+    }
 }
 
 let started = false;
