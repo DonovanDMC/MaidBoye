@@ -23,6 +23,7 @@ export default {
     },
     // when a webhook keeps failing
     repeatedFailures: (what: string): string => `S-sorry, I had to turn off ${what} because it kept failing..`,
+    webhookDeleted: (what: string): string => `S-sorry, I had to turn off ${what} because its webhook was deleted..`,
     // replies to messages that start with these
     replies: {
         "make me": "Th-that's not my purpose..",

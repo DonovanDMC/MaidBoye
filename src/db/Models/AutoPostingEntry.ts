@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-unsafe-enum-comparison */
 import { EmbedBuilder } from "@oceanicjs/builders";
-import { type AnyTextableGuildChannelWithoutThreads, type ExecuteWebhookOptions } from "oceanic.js";
+import { DiscordRESTError, JSONErrorCodes, UncachedError, type AnyGuildChannelWithoutThreads, type ExecuteWebhookOptions } from "oceanic.js";
 
 import Config from "../../config/Config.ts";
 import { t } from "../../i18n/index.ts";
@@ -67,6 +68,8 @@ export enum AutoPostingStatus {
     FAILED_NSFW_CHECK = 2,
     WEBHOOK_DELETED = 3,
     REPEATED_FAILURES = 4,
+    INCONSISTENT_STATE = 5,
+    NO_CHANNEL_ACCESS = 6,
 }
 export const autoPostingStatusName = (status: AutoPostingStatus): string => t(`commands.autoposting.statuses.${AutoPostingStatus[status] as keyof typeof AutoPostingStatus}`);
 export const AutoPostingNSFW = [
@@ -98,7 +101,7 @@ export const AutoPostingFailures = new WebhookFailures<AutoPostingEntry>({
     total: 3,
     window: 24 * 60 * 60 * 1000,
     describe: (entry): string => t("commands.autoposting.failure", entry.typeName),
-    disable: async (entry): Promise<AutoPostingEntry> => entry.disable(AutoPostingStatus.REPEATED_FAILURES),
+    disable: async (entry, gone): Promise<AutoPostingEntry> => entry.disable(gone ? AutoPostingStatus.WEBHOOK_DELETED : AutoPostingStatus.REPEATED_FAILURES),
 });
 
 export type AddCheck = "MAX_ENABLED" | "MAX_PER_TYPE" | "CHANNEL_ALREADY_ENABLED";
@@ -189,31 +192,109 @@ export default class AutoPostingEntry {
         return true;
     }
 
-    async checkNSFW(client: MaidBoye, isRetry = false): Promise<boolean> {
+    async checkNSFW(client: MaidBoye, isRetry = false): Promise<boolean | null> {
         if (!AutoPostingNSFW.includes(this.type)) return true;
-        const channel = await client.rest.channels.get<AnyTextableGuildChannelWithoutThreads>(this.channelID).catch(() => null);
-        if (channel === null) {
-            // the webhook may have been moved to another channel
-            const moved = await this.checkWebhook(client);
-            if (moved !== null) {
-                await DB`UPDATE autoposting SET channel_id = ${moved} WHERE id = ${this.id}`;
-                this.channelID = moved;
+        let channel: AnyGuildChannelWithoutThreads | undefined, deleted = false, missingAccess = false, obfuscated = false;
+        try {
+            channel = await this.getChannel(client);
+            obfuscated = channel.isObfuscated;
+        } catch (err) {
+            check: {
+                if (err instanceof DiscordRESTError) {
+                    // channel was deleted
+                    if (err.code === JSONErrorCodes.UNKNOWN_CHANNEL) {
+                        deleted = true;
+                        break check;
+                    }
+
+                    // we don't have access to the channel anymore
+                    if (err.code === JSONErrorCodes.MISSING_ACCESS) {
+                        missingAccess = true;
+                        break check;
+                    }
+                }
+
+                throw err;
             }
-            return isRetry ? false : this.checkNSFW(client, true);
         }
-        if (!channel.nsfw) {
+
+        if (deleted) {
+            const hook = await this.checkWebhook(client);
+            if (hook !== null) {
+                if (this.channelID === hook) {
+                    // something has gone wrong and we're not sure what, consider the entire setup broken
+                    await this.disable(AutoPostingStatus.INCONSISTENT_STATE);
+                    getLogger("AutoPosting").warn(`[${this.id}] channel lookup for ${this.channelID} failed, but webhook lookup for ${this.webhook.id} still points to it?`);
+                    await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
+                        embeds: new EmbedBuilder()
+                            .setTitle(t("commands.autoposting.disabledTitle"))
+                            .setTimestamp(new Date().toISOString())
+                            .setAuthor("Maid Boye", Icons.bot)
+                            .setDescription(t("commands.autoposting.nsfwDisabledInconsistent", this.typeName))
+                            .setColor(Colors.gold)
+                            .toJSON(true),
+                    }).catch(() => null);
+                    return null;
+                } else {
+                    // webhook's channel changed, and the old channel no longer exists
+                    const oldChannel = this.channelID;
+                    await DB`UPDATE autoposting SET channel_id = ${hook} WHERE id = ${this.id}`;
+                    this.channelID = hook;
+                    getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName} has been moved from channel ${oldChannel} to ${this.channelID}`);
+                    return isRetry ? null : this.checkNSFW(client, true);
+                }
+            }
+
+            // channel no longer exists, webhook check failed and already disabled the entry
+            return false;
+        }
+
+        // we consider obfuscated (channels we can't see) the same as missing access because we can't see the real nsfw value
+        if (missingAccess || obfuscated) {
+            const hook = await this.checkWebhook(client);
+            // webhook no longer exists, the check will disable the entry
+            if (hook === null) return null;
+            // the webhook and channel both exist but we can't read the channel
+            if (this.channelID === hook) {
+                await this.disable(AutoPostingStatus.NO_CHANNEL_ACCESS);
+                getLogger("AutoPosting").info(`[${this.id}] autoposting of "${this.typeName}" has been disabled in channel ${this.channelID} of guild ${this.guildID} due to being unable to read the channel`);
+                await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
+                    embeds: new EmbedBuilder()
+                        .setTitle(t("commands.autoposting.disabledTitle"))
+                        .setTimestamp(new Date().toISOString())
+                        .setAuthor("Maid Boye", Icons.bot)
+                        .setDescription(t("commands.autoposting.nsfwDisabledAccess", this.typeName))
+                        .setColor(Colors.gold)
+                        .toJSON(true),
+                }).catch(() => null);
+            } else {
+                const oldChannel = this.channelID;
+                await DB`UPDATE autoposting SET channel_id = ${hook} WHERE id = ${this.id}`;
+                this.channelID = hook;
+                getLogger("AutoPosting").debug(`[${this.id}] autoposting of "${this.typeName} has been moved from channel ${oldChannel} to ${this.channelID}`);
+            }
+
+            return null;
+        }
+
+        if (!channel) return null;
+
+        if (!("nsfw" in channel) || !channel.nsfw) {
+            await this.disable(AutoPostingStatus.FAILED_NSFW_CHECK);
+            getLogger("AutoPosting").info(`[${this.id}] autoposting of "${this.typeName}" has been disabled in channel ${this.channelID} of guild ${this.guildID} due to the nsfw check failing`);
             await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, {
                 embeds: new EmbedBuilder()
-                    .setTitle(t("commands.autoposting.nsfwTitle"))
+                    .setTitle(t("commands.autoposting.disabledTitle"))
                     .setTimestamp(new Date().toISOString())
                     .setAuthor("Maid Boye", Icons.bot)
                     .setDescription(t("commands.autoposting.nsfwDisabled", this.typeName))
                     .setColor(Colors.gold)
                     .toJSON(true),
             }).catch(() => null);
-            await this.disable(AutoPostingStatus.FAILED_NSFW_CHECK);
+            return false;
         }
-        return channel.nsfw;
+
+        return true;
     }
 
     async checkWebhook(client: MaidBoye): Promise<string | null> {
@@ -244,10 +325,7 @@ export default class AutoPostingEntry {
 
     async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<string | null> {
         if (this.status !== AutoPostingStatus.ENABLED) return null;
-        if (!await this.checkNSFW(client)) {
-            getLogger("AutoPosting").warn(`AutoPosting of "${this.typeName}" (${this.id}) has been disabled in channel ${this.channelID} of ${this.guildID} because the NSFW check failed.`);
-            return null;
-        }
+        if (!await this.checkNSFW(client)) return null;
         try {
             return (await client.rest.webhooks.execute(this.webhook.id, this.webhook.token, { ...options, wait: true })).id;
         } catch (err) {
@@ -257,5 +335,15 @@ export default class AutoPostingEntry {
             await AutoPostingFailures.tick(client, this, isGone(err));
             return null;
         }
+    }
+
+    async getChannel(client: MaidBoye): Promise<AnyGuildChannelWithoutThreads> {
+        const guild = client.guilds.get(this.guildID);
+        if (!guild) throw new UncachedError(`guild ${this.guildID} for AutoPostingEntry ${this.id} isn't cached?`);
+        const channel = guild.channels.get(this.channelID);
+        if (!channel) {
+            return client.rest.channels.get<AnyGuildChannelWithoutThreads>(this.channelID);
+        }
+        return channel;
     }
 }

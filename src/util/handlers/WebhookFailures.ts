@@ -16,7 +16,7 @@ export interface WebhookEntry {
 
 interface Options<T extends WebhookEntry> {
     describe: (entry: T) => string;
-    disable: (entry: T) => Promise<unknown>;
+    disable: (entry: T, gone: boolean) => Promise<unknown>;
     name: string;
     title: string;
     total: number;
@@ -56,10 +56,10 @@ export default class WebhookFailures<T extends WebhookEntry> {
         const channel = await client.getGuildChannel(entry.channelID);
         if (channel !== null && "createMessage" in channel) {
             await channel.createMessage({
-                embeds: [makeEmbed().setTitle(title).setDescription(t("common.repeatedFailures", describe(entry))).setColor(Colors.red).toJSON()],
+                embeds: [makeEmbed().setTitle(title).setDescription(t(gone ? "common.webhookDeleted" : "common.repeatedFailures", describe(entry))).setColor(Colors.red).toJSON()],
             }).catch(() => null);
         }
-        await disable(entry);
+        await disable(entry, gone);
         return 0;
     }
 }
