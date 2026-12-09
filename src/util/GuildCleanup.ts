@@ -51,14 +51,14 @@ export function startGuildCleanup(client: MaidBoye): void {
 }
 
 // guilds:daily:<dd-mm-yyyy> is that day's net change, with :joined and :left. guilds:total, guilds:joined and guilds:left are all time
-const today = (date = new Date()): string => `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
+export const dayKey = (date = new Date()): string => `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
 
 export async function trackGuildJoin(): Promise<void> {
-    const day = today();
+    const day = dayKey();
     await multi([["INCR", `guilds:daily:${day}`], ["INCR", `guilds:daily:${day}:joined`], ["INCR", "guilds:total"], ["INCR", "guilds:joined"]]);
 }
 
 export async function trackGuildLeave(): Promise<void> {
-    const day = today();
+    const day = dayKey();
     await multi([["DECR", `guilds:daily:${day}`], ["INCR", `guilds:daily:${day}:left`], ["DECR", "guilds:total"], ["INCR", "guilds:left"]]);
 }
