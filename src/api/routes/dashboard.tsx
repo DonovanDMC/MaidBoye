@@ -40,6 +40,7 @@ import {
 import { HomePage, LoggedOutPage } from "../dashboard/pages/Home.tsx";
 import { MePage } from "../dashboard/pages/Me.tsx";
 import { StaffPage } from "../dashboard/pages/Staff.tsx";
+import { findUsers, StaffEconomyMatches, StaffEconomyPage } from "../dashboard/pages/StaffEconomy.tsx";
 import { dashboardAuth, finishLogin, getSession, logout, type Session, setFlash, startLogin, takeFlash } from "../dashboard/Session.ts";
 
 import type MaidBoye from "../../Client.ts";
@@ -117,7 +118,23 @@ export default function dashboard(router: Router, client: MaidBoye): void {
 
     router.new("/dashboard/staff", "GET").use(dashboardAuth).handle(async (req) => {
         if (!isStaff(req.session)) return errorPage(req.session, 404, t("dashboard.error.missing"));
-        return html(await StaffPage({ client, session: req.session }));
+        return html(await StaffPage({ client, session: req.session, flash: await takeFlash(req.session) }));
+    });
+
+    router.new("/dashboard/staff/economy", "GET").use(dashboardAuth).handle(async (req) => {
+        if (!isStaff(req.session)) return errorPage(req.session, 404, t("dashboard.error.missing"));
+        const query = (new URL(req.url).searchParams.get("user") ?? "").slice(0, 64);
+        const ids = findUsers(client, query);
+        if (ids.length === 1) return done(`/dashboard/staff/economy/${ids[0]}`);
+        if (ids.length !== 0) return html(StaffEconomyMatches({ client, session: req.session, query, ids }));
+        await setFlash(req.session, "error", t("dashboard.staff.economy.notFound", query));
+        return done("/dashboard/staff");
+    });
+    router.new("/dashboard/staff/economy/:user", "GET").use(dashboardAuth).handle(async (req) => {
+        if (!isStaff(req.session)) return errorPage(req.session, 404, t("dashboard.error.missing"));
+        if (!/^\d{15,21}$/.test(req.params.user)) return errorPage(req.session, 404, t("dashboard.error.missing"));
+        const { dashboardNSFW: nsfw } = (await UserConfig.get(req.session.user.id)).preferences;
+        return html(await StaffEconomyPage({ client, session: req.session, user: req.params.user, page: page(req), perPage: PER_PAGE, nsfw }));
     });
 
     router.new("/dashboard/guilds/:guild", "GET").use(dashboardAuth).handle(req => done(`/dashboard/guilds/${encodeURIComponent(req.params.guild)}/settings`));

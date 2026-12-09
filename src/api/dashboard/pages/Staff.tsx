@@ -7,10 +7,12 @@ import { SessionID } from "../../../util/Stats.ts";
 import { formatBytes } from "../../../util/Strings.ts";
 import { ms } from "../../../util/Time.ts";
 import { cpuUsage } from "../../../util/Usage.ts";
-import { e, Page } from "../Layout.tsx";
+import { Page } from "../Layout.tsx";
+
+import { EconomyLookup, User } from "./StaffEconomy.tsx";
 
 import type MaidBoye from "../../../Client.ts";
-import type { Session } from "../Session.ts";
+import type { Flash, Session } from "../Session.ts";
 
 const number = (value: number | string | null): string => Number(value ?? 0).toLocaleString("en-US");
 // the same counters as /stats, see keysFor in src/util/Stats.ts
@@ -22,7 +24,7 @@ const COUNTERS = [
     ["events", "gateway:0"],
 ] as const;
 
-export async function StaffPage({ client, session }: { client: MaidBoye; session: Session }): Promise<string> {
+export async function StaffPage({ client, flash, session }: { client: MaidBoye; flash: Flash | null; session: Session }): Promise<string> {
     const day = dayKey();
     const [counters, servers, sourceKeys, votes, coins] = await Promise.all([
         Redis.mget(...COUNTERS.flatMap(([, key]) => [`stats:${key}`, `stats:session-${SessionID}:${key}`])),
@@ -33,11 +35,11 @@ export async function StaffPage({ client, session }: { client: MaidBoye; session
     ]);
     const sources = sourceKeys.length === 0 ? [] : (await Redis.mget(...sourceKeys)).map((value, i) => ({ source: sourceKeys[i]!.slice("invites:bySource:".length), count: Number(value ?? 0) })).sort((a, b) => b.count - a.count);
     const memory = process.memoryUsage();
-    const name = (id: string): string => client.users.get(id)?.tag ?? id;
     return Page({
         title: t("dashboard.staff.title"),
         session,
         section: "staff",
+        flash,
         children: (
             <>
                 <h1 safe>{t("dashboard.staff.title")}</h1>
@@ -67,6 +69,9 @@ export async function StaffPage({ client, session }: { client: MaidBoye; session
                         <b safe>{`${cpuUsage()}%`}</b>
                     </div>
                 </div>
+
+                <h2 safe>{t("dashboard.staff.economy.lookup")}</h2>
+                <EconomyLookup />
 
                 <h2 safe>{t("dashboard.staff.usage")}</h2>
                 <table class="panel">
@@ -125,11 +130,7 @@ export async function StaffPage({ client, session }: { client: MaidBoye; session
                 <table class="panel">
                     {votes.values.map(({ user, votes: count }) => (
                         <tr>
-                            <td>
-                                {e(name(user))}
-                                {" "}
-                                <span class="muted" safe>{user}</span>
-                            </td>
+                            <td><User client={client} id={user} /></td>
                             <td safe>{number(count)}</td>
                         </tr>
                     ))}
@@ -139,11 +140,7 @@ export async function StaffPage({ client, session }: { client: MaidBoye; session
                 <table class="panel">
                     {coins.values.map(({ user, balance }) => (
                         <tr>
-                            <td>
-                                {e(name(user))}
-                                {" "}
-                                <span class="muted" safe>{user}</span>
-                            </td>
+                            <td><User client={client} id={user} /></td>
                             <td safe>{number(balance)}</td>
                         </tr>
                     ))}

@@ -86,6 +86,35 @@ export async function getCoinLeaderboard(page: number, perPage: number): Promise
     return { values, total };
 }
 
+export interface EconomyEntry { amount: number; balance: number; createdAt: Date; reason: string }
+export interface EconomySummary { chores: Date | null; daily: Date | null; earned: number; exists: boolean; peak: number; spent: number; streak: number; weekly: Date | null }
+
+/** For staff looking someone up, their claims and totals */
+export async function getEconomySummary(user: string): Promise<EconomySummary> {
+    const [[row], [totals]] = await Promise.all([
+        DB<Array<{ chores_at: Date | null; daily_at: Date | null; daily_streak: number; weekly_at: Date | null }>>`SELECT daily_at, daily_streak, weekly_at, chores_at FROM users WHERE id = ${user}`,
+        DB<[{ earned: number; peak: number; spent: number }]>`SELECT COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0)::INT AS earned,
+            COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)::INT AS spent, COALESCE(MAX(balance), 0)::INT AS peak FROM economy_log WHERE user_id = ${user}`,
+    ]);
+    // it's only reset when they next claim, so one that's run out is still stored
+    const live = row?.daily_at != null && Date.now() - row.daily_at.getTime() < COOLDOWNS.daily + STREAK_GRACE;
+    return { exists: row !== undefined, daily: row?.daily_at ?? null, streak: live ? row.daily_streak : 0, weekly: row?.weekly_at ?? null, chores: row?.chores_at ?? null, ...totals };
+}
+
+export async function getEconomyLog(user: string, page: number, perPage: number): Promise<{ total: number; values: Array<EconomyEntry> }> {
+    const [values, [{ total }]] = await Promise.all([
+        DB<Array<EconomyEntry>>`SELECT amount, balance, reason, created_at AS "createdAt" FROM economy_log WHERE user_id = ${user} ORDER BY created_at DESC LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
+        DB<[{ total: number }]>`SELECT COUNT(*)::INT AS total FROM economy_log WHERE user_id = ${user}`,
+    ]);
+    return { values, total };
+}
+
+/** When they can claim it next, null if they can now */
+export function nextClaim(type: Claim, last: Date | null): Date | null {
+    const next = last === null ? null : last.getTime() + COOLDOWNS[type];
+    return next === null || next <= Date.now() ? null : new Date(next);
+}
+
 // read when called, the names are only swapped for emojis at startup
 const milestoneEmoji = (votes: number): string => emojis.economy[`voter${votes}` as keyof typeof emojis.economy];
 
