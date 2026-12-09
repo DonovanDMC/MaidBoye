@@ -93,8 +93,9 @@ export function readBumpedGG(headers: Headers, raw: string, secret: string): Inc
     if (!sig) return unauthorized();
     const parts = Object.fromEntries(sig.split(",").map(p => p.split("=", 2))) as { t: string; v1: string };
     const t = Number(parts.t);
+    // within 5 minutes
     if (!t || Math.abs(Date.now() / 1000 - t) > 300) return unauthorized();
-    const expected = createHmac("sha256", secret).update(`${parts.t}.`).update(sig).digest();
+    const expected = createHmac("sha256", secret).update(`${parts.t}.${raw}`).digest();
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     const given = Buffer.from(parts.v1 ?? "", "hex");
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) return unauthorized();
