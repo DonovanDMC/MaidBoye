@@ -3,6 +3,7 @@ import { ApplicationCommandOptionTypes, ApplicationCommandTypes } from "oceanic.
 import Config from "../config/Config.ts";
 
 import CommandHandler from "./cmd/CommandHandler.ts";
+import { postDiscordplaceUsage } from "./DiscordplaceUsage.ts";
 import { getLogger } from "./Logger.ts";
 import { plural } from "./Strings.ts";
 
@@ -124,6 +125,10 @@ export async function postBotListStats(client: MaidBoye): Promise<void> {
     if (fail.length > 0) {
         log.warn(`Failed to post to ${fail.length} ${plural("list", fail.length)}:\n${fail.map(f => `${f[0]}: ${f[1]}`).join("\n")}`);
     }
+
+    await postDiscordplaceUsage(client).catch((err: unknown) => {
+        log.warn("Failed to post usage to discordplace.com:", err);
+    });
 }
 
 let started = false;

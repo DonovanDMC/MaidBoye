@@ -19,6 +19,7 @@ import { defineEvent } from "../util/ClientEvent.ts";
 import Command, { inGuild, type AckResult, type AnyCommand, type AutocompleteInteraction, type CommandInteraction, type ComponentInteraction, type ModalSubmitInteraction, ValidLocation } from "../util/cmd/Command.ts";
 import CommandHandler from "../util/cmd/CommandHandler.ts";
 import { Links } from "../util/Constants.ts";
+import { trackInteraction } from "../util/DiscordplaceUsage.ts";
 import { type ErrorSource, handleError } from "../util/handlers/ExceptionHandler.ts";
 import { Handlers } from "../util/interactions/Handlers.ts";
 import { runLeveling } from "../util/Leveling.ts";
@@ -237,6 +238,7 @@ async function runAutocomplete(client: MaidBoye, interaction: AutocompleteIntera
 
 export default defineEvent("interactionCreate", async function interactionCreate(interaction: AnyInteractionGateway) {
     track("INTERACTION", interaction.type, interaction.type === InteractionTypes.APPLICATION_COMMAND ? interaction.data.type : null);
+    trackInteraction(interaction);
     switch (interaction.type) {
         case InteractionTypes.APPLICATION_COMMAND: return runCommand(this, interaction as unknown as CommandInteraction);
         case InteractionTypes.MESSAGE_COMPONENT: return runComponent(this, interaction as unknown as ComponentInteraction);
