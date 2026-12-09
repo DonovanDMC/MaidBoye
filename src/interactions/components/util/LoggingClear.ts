@@ -16,7 +16,7 @@ export default defineComponent<ValidLocation.GUILD, { channel: string | null }>(
             return;
         }
         const entries = (await LogEvent.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);
-        for (const entry of entries) await entry.delete();
+        for (const entry of entries) await entry.delete(this);
         await audit(this, interaction, { type: "logging-cleared", count: entries.length, channel });
         await interaction.editParent(replaceContent({ content: t("commands.logging.cleared", entries.length, channel) }));
     },

@@ -175,7 +175,7 @@ export default function dashboard(router: Router, client: MaidBoye): void {
             if (entry === null) return ["error", t("commands.autoposting.gone")];
             const what = { post: entry.type, time: entry.time, channel: entry.channelID };
             if (action === "remove") {
-                await entry.delete();
+                await entry.delete(client);
                 await record(ctx, { type: "autoposting-removed", ...what });
                 return ["ok", t("dashboard.guild.autoposting.removed", typeName(entry.type))];
             }
@@ -210,7 +210,7 @@ export default function dashboard(router: Router, client: MaidBoye): void {
     guildAction("logging/:entry/remove", "logging", async (ctx, req) => {
         const entry = await LogEvent.getForGuild(ctx.guild.id, req.params.entry!);
         if (entry === null) return ["error", t("dashboard.guild.logging.gone")];
-        await entry.delete();
+        await entry.delete(client);
         await record(ctx, { type: "logging-removed", event: entry.event, channel: entry.channelID });
         return ["ok", t("dashboard.guild.logging.removed", eventName(entry.event))];
     });

@@ -3,6 +3,7 @@ import { type ExecuteWebhookOptions } from "oceanic.js";
 import { t } from "../../i18n/index.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { readableConstant } from "../../util/Strings.ts";
+import { releaseWebhook } from "../../util/WebhookCleanup.ts";
 import DB from "../DB.ts";
 
 import GuildConfig from "./GuildConfig.ts";
@@ -103,7 +104,8 @@ export const LoggingFailures = new WebhookFailures<LogEvent>({
     total: 5,
     window: 6 * 60 * 60 * 1000,
     describe: (log): string => t("commands.logging.failure", readableConstant(LogEvents[log.event])),
-    disable: async (log): Promise<boolean> => log.delete(),
+    // only reached once the webhook is gone, so there's nothing to clean up
+    disable: async (log): Promise<boolean> => LogEvent.delete(log.id),
 });
 
 export default class LogEvent {
@@ -164,8 +166,11 @@ export default class LogEvent {
         return rows.map(row => new LogEvent(row));
     }
 
-    async delete(): Promise<boolean> {
-        return LogEvent.delete(this.id);
+    /** Also deletes the webhook if we made it and nothing else uses it */
+    async delete(client: MaidBoye): Promise<boolean> {
+        const deleted = await LogEvent.delete(this.id);
+        if (deleted) await releaseWebhook(client, this.webhook);
+        return deleted;
     }
 
     async execute(client: MaidBoye, options: ExecuteWebhookOptions): Promise<void> {

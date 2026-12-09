@@ -47,7 +47,7 @@ export async function enableLogging(this: MaidBoye, interaction: ComponentIntera
     const entry = await LogEvent.create({ event, channel_id: channel, webhook_id: webhook.id, webhook_token: webhook.token!, guild_id: interaction.guildID });
     if (event === LogEvents.ALL) {
         for (const other of await LogEvent.getAll(interaction.guildID)) {
-            if (other.channelID === channel && other.id !== entry.id) await other.delete();
+            if (other.channelID === channel && other.id !== entry.id) await other.delete(this);
         }
     }
     const embed = makeEmbed(true).setTitle(t("commands.logging.enabledTitle")).setDescription(t("commands.logging.enabledBody", eventName(event), interaction.user.mention));

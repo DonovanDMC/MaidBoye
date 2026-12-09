@@ -21,7 +21,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             await interaction.editParent(replaceContent({ content: t("commands.logging.gone") }));
             return;
         }
-        await entry.delete();
+        await entry.delete(this);
         await audit(this, interaction, { type: "logging-removed", event: entry.event, channel: entry.channelID });
         await interaction.editParent(replaceContent({ content: t("commands.logging.removed", eventName(entry.event), entry.channelID) }));
     },

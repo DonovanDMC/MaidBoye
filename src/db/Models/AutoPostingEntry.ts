@@ -7,6 +7,7 @@ import { Colors, Icons } from "../../util/Constants.ts";
 import WebhookFailures, { isGone } from "../../util/handlers/WebhookFailures.ts";
 import { getLogger } from "../../util/Logger.ts";
 import { readableConstant } from "../../util/Strings.ts";
+import { releaseWebhook } from "../../util/WebhookCleanup.ts";
 import DB from "../DB.ts";
 
 import GuildConfig from "./GuildConfig.ts";
@@ -286,8 +287,11 @@ export default class AutoPostingEntry {
         }
     }
 
-    async delete(): Promise<boolean> {
-        return AutoPostingEntry.delete(this.id);
+    /** Also deletes the webhook if we made it and nothing else uses it */
+    async delete(client: MaidBoye): Promise<boolean> {
+        const deleted = await AutoPostingEntry.delete(this.id);
+        if (deleted) await releaseWebhook(client, this.webhook);
+        return deleted;
     }
 
     async disable(status: Exclude<AutoPostingStatus, AutoPostingStatus.ENABLED>): Promise<this> {

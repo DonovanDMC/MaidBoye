@@ -20,7 +20,7 @@ export default defineComponent<ValidLocation.GUILD, { entry: string }>({
             await interaction.editParent(replaceContent({ content: t("commands.autoposting.gone") }));
             return;
         }
-        await entry.delete();
+        await entry.delete(this);
         await audit(this, interaction, { type: "autoposting-removed", post: entry.type, time: entry.time, channel: entry.channelID });
         await interaction.editParent(replaceContent({ content: t("commands.autoposting.removedEntry", describeEntry(entry)) }));
     },
