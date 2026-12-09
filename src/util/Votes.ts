@@ -22,6 +22,7 @@ export const VoteLists = {
     discoverfluxpointdev: { cooldown: hour(12), name: "discover.fluxpoint.dev", url: "https://discover.fluxpoint.dev/bot/879918811791388705" },
     discordplace: { cooldown: hour(24), name: "discord.place", url: "https://discord.place/bots/879918811791388705" },
     bumpedgg: { cooldown: hour(12), name: "bumped.gg", url: "https://bumped.gg/bot/879918811791388705" },
+    discordplacecom: { cooldown: hour(12), name: "discordplace.com", url: "https://discordplace.com/bots/879918811791388705" },
 } satisfies Record<string, VoteListEntry>;
 export type VoteList = keyof typeof VoteLists;
 

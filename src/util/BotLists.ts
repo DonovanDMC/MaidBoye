@@ -41,7 +41,7 @@ function lists(id: string): Array<List> {
         {
             name: "discordplace.com",
             token: discordplaceCom,
-            url: "https://discordplace.com/api/v1/bot/stats",
+            url: "https://discordplace.com/api/v1/bot/sync",
             body: s => ({
                 name: s.name,
                 avatarUrl: s.avatarUrl,

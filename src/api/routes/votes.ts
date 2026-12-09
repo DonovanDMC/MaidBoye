@@ -105,6 +105,23 @@ export function readBumpedGG(headers: Headers, raw: string, secret: string): Inc
     return { list: "bumpedgg", test: body.type === "webhook.test", user, expiresAt: new Date(body.data.expires_at), weight: body.data.weight, externalID: body.data.id };
 }
 
+export function readDiscordplaceCom(headers: Headers, raw: string, secret: string): IncomingVote | Response {
+    const sig = headers.get("x-discordplace-signature");
+    if (!sig) return unauthorized();
+    const parts = Object.fromEntries(sig.split(",").map(p => p.split("=", 2))) as { t: string; v1: string };
+    const t = Number(parts.t);
+    // within 5 minutes
+    if (!t || Math.abs(Date.now() / 1000 - t) > 300) return unauthorized();
+    const expected = createHmac("sha256", secret).update(`${parts.t}.${raw}`).digest();
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    const given = Buffer.from(parts.v1 ?? "", "hex");
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) return unauthorized();
+    const body = parse(raw) as { id: string; nextVoteAt: string; userId: string } | null;
+    const user = str(body?.userId);
+    if (!body || user === null || !ID.test(user)) return invalid("Invalid user.");
+    return { list: "discordplacecom", test: false, user, expiresAt: new Date(body.nextVoteAt), externalID: body.id };
+}
+
 // a jwt whose signature we can't check, only used once the authorization header has proven who sent it
 function verifyUnsigned(raw: string): Record<string, unknown> | null {
     const payload = raw.trim().split(".")[1];
@@ -128,4 +145,5 @@ export default function votes(router: Router, client: MaidBoye): void {
     route("/votes/discoverfluxpointdev", readDiscoverFluxpointDev, () => Config.votes.discoverFluxpointDev);
     route("/votes/discordplace", readDiscordPlace, () => Config.votes.discordPlace);
     route("/votes/bumpedgg", readBumpedGG, () => Config.votes.bumpedGG);
+    route("/votes/discordplacecom", readBumpedGG, () => Config.votes.discordplaceCom);
 }
