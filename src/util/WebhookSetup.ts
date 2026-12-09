@@ -24,7 +24,7 @@ import { validateURL } from "./Strings.ts";
 import type MaidBoye from "../Client.ts";
 import type GuildConfig from "../db/Models/GuildConfig.ts";
 
-const MAX_WEBHOOKS = 15;
+export const MAX_WEBHOOKS = 15;
 const MAX_AVATAR = 8 * 1024 * 1024;
 
 export type WebhookExtra = Record<string, string | number>;

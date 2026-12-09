@@ -19,7 +19,7 @@ import { makeEmbed } from "../../../util/Embeds.ts";
 import { isLockable } from "../../../util/Locks.ts";
 import State from "../../../util/State.ts";
 import { expandUUID, readableConstant, shrinkUUID } from "../../../util/Strings.ts";
-import { type AfterWebhook, webhookPicker } from "../../../util/WebhookSetup.ts";
+import { webhookPicker, type WebhookExtra } from "../../../util/WebhookSetup.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -62,7 +62,8 @@ export async function enableError(client: MaidBoye, entry: AutoPostingEntry): Pr
 
 export const describeEntry = (entry: AutoPostingEntry): string => t("commands.autoposting.entry", entry.typeName, entry.time, entry.channelID);
 
-export const enableAutoposting: AfterWebhook = async function (interaction, channel, webhook: Webhook, extra) {
+// the dashboard calls this too, so it only takes what it uses from the interaction
+export async function enableAutoposting(this: MaidBoye, interaction: { guildID: string; user: { mention: string } }, channel: string, webhook: Webhook, extra: WebhookExtra): Promise<InteractionContent> {
     const type = parseType(AutoPostingTypes[Number(extra.type)] ?? "");
     const time = Number(extra.time);
     if (type === undefined || !ValidAutoPostingTimes.includes(time)) return { content: t("commands.autoposting.badType"), components: [] };
@@ -73,7 +74,7 @@ export const enableAutoposting: AfterWebhook = async function (interaction, chan
     if (webhook.avatar) embed.setThumbnail(webhook.avatarURL()!);
     await this.rest.webhooks.execute(webhook.id, webhook.token!, { embeds: embed.toJSON(true) }).catch(() => null);
     return { content: t("commands.autoposting.enabled", typeName(type), time, channel, webhook.name ?? webhook.id), components: [] };
-};
+}
 
 export async function getPage(interaction: CommandInteraction<ValidLocation.GUILD> | ComponentInteraction<ValidLocation.GUILD>, channel: string | null, page: number): Promise<InteractionContent> {
     const entries = (await AutoPostingEntry.getAll(interaction.guildID)).filter(entry => channel === null || entry.channelID === channel);

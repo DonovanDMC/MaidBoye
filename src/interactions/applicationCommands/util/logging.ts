@@ -1,5 +1,5 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
-import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow, TextableGuildChannelsWithoutThreadsTypes, type Webhook } from "oceanic.js";
+import { ApplicationCommandOptionTypes, type Guild, type InteractionContent, type MessageActionRow, TextableGuildChannelsWithoutThreadsTypes, type Webhook } from "oceanic.js";
 
 import LogEvent, { LogCategories, LogCategoriesChoices, LogEvents, LogEventsAllValue } from "../../../db/Models/LogEvent.ts";
 import { t } from "../../../i18n/index.ts";
@@ -22,6 +22,19 @@ function parseEvent(raw: string): LogEvents | undefined {
     const name = (Object.hasOwn(LogEvents, raw) ? raw : raw.toUpperCase().replaceAll(/\s/g, "_")) as keyof typeof LogEvents;
     const event = LogEvents[name] as LogEvents | undefined;
     return typeof event === "number" ? event : undefined;
+}
+
+/** Why it can't be added, or null if it can. Shared with the dashboard */
+export async function addLoggingError(guild: Guild, event: LogEvents, channel: string): Promise<string | null> {
+    const total = await LogEvent.getCount(guild.id);
+    const same = (await LogEvent.getAll(guild.id)).filter(entry => entry.event === event);
+    if (total >= LogEvent.MAX_EVENTS) return t("commands.logging.tooMany", LogEvent.MAX_EVENTS, t("commands.logging.allNote", LogEventsAllValue));
+    if (event === LogEvents.ALL && same.length !== 0) return t("commands.logging.oneAll");
+    if (same.length >= LogEvent.MAX_EVENTS_PER_TYPE) return t("commands.logging.tooManyOf", eventName(event));
+    if (same.some(entry => entry.channelID === channel)) return t("commands.logging.already", eventName(event), channel);
+    if (event === LogEvents.INVITE_TRACKING && !guild.clientMember.permissions.has("MANAGE_GUILD")) return t("commands.logging.invitePermission");
+    if (total + (event === LogEvents.ALL ? LogEventsAllValue : 1) > LogEvent.MAX_EVENTS) return t("commands.logging.wouldBeTooMany", LogEvent.MAX_EVENTS, t("commands.logging.allNote", LogEventsAllValue));
+    return null;
 }
 
 export async function enableLogging(this: MaidBoye, interaction: ComponentInteraction<ValidLocation.GUILD> | { guild: CommandInteraction<ValidLocation.GUILD>["guild"]; guildID: string; user: { mention: string } }, channel: string, webhook: Webhook, extra: WebhookExtra): Promise<InteractionContent> {
@@ -99,34 +112,12 @@ export default new Command(import.meta.url, "logging")
                     await interaction.reply({ content: t("commands.logging.badEvent") });
                     return;
                 }
-                const total = await LogEvent.getCount(interaction.guildID);
-                const entries = await LogEvent.getAll(interaction.guildID);
-                const same = entries.filter(entry => entry.event === event);
-                if (total >= LogEvent.MAX_EVENTS) {
-                    await interaction.reply({ content: t("commands.logging.tooMany", LogEvent.MAX_EVENTS, t("commands.logging.allNote", LogEventsAllValue)) });
-                    return;
-                }
-                if (event === LogEvents.ALL && same.length !== 0) {
-                    await interaction.reply({ content: t("commands.logging.oneAll") });
-                    return;
-                }
-                if (same.length >= LogEvent.MAX_EVENTS_PER_TYPE) {
-                    await interaction.reply({ content: t("commands.logging.tooManyOf", eventName(event)) });
-                    return;
-                }
-                if (same.some(entry => entry.channelID === channel.id)) {
-                    await interaction.reply({ content: t("commands.logging.already", eventName(event), channel.id) });
+                const error = await addLoggingError(interaction.guild, event, channel.id);
+                if (error !== null) {
+                    await interaction.reply({ content: error });
                     return;
                 }
                 const permissions = channelOption && "appPermissions" in channelOption ? channelOption.appPermissions : interaction.appPermissions;
-                if (event === LogEvents.INVITE_TRACKING && !interaction.guild.clientMember.permissions.has("MANAGE_GUILD")) {
-                    await interaction.reply({ content: t("commands.logging.invitePermission") });
-                    return;
-                }
-                if (total + (event === LogEvents.ALL ? LogEventsAllValue : 1) > LogEvent.MAX_EVENTS) {
-                    await interaction.reply({ content: t("commands.logging.wouldBeTooMany", LogEvent.MAX_EVENTS, t("commands.logging.allNote", LogEventsAllValue)) });
-                    return;
-                }
                 const picker = await webhookPicker(this, interaction.user.id, "logging", channel.id, permissions.has("MANAGE_WEBHOOKS"), {
                     extra: { event },
                     prompt: t("commands.logging.prompt", eventName(event), channel.id),

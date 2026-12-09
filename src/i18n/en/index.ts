@@ -11,6 +11,7 @@ import mod from "./commands/mod.ts";
 import util from "./commands/util.ts";
 import common from "./common.ts";
 import cosmetics from "./cosmetics.ts";
+import dashboard from "./dashboard.ts";
 import developer from "./developer.ts";
 import items from "./items.ts";
 import logs from "./logs.ts";
@@ -28,6 +29,7 @@ export default {
     common,
     developer,
     cosmetics,
+    dashboard,
     items,
     uses,
     logs,

@@ -22,5 +22,9 @@ export default {
         "autoposting-enabled-all": (count: number): string => `Turned on ${count} autoposting ${count === 1 ? "entry" : "entries"}`,
         "selfrole-added": (role: string): string => `Made <@&${role}> a self role`,
         "selfrole-removed": (role: string): string => `Removed <@&${role}> from the self roles`,
+        "levelrole-added": (role: string, level: number): string => `Made <@&${role}> the level **${level}** role`,
+        "levelrole-removed": (role: string, level: number): string => `Removed <@&${role}> from the level **${level}** roles`,
+        "welcome-modifier": (modifier: string, value: boolean): string => `Turned the welcome modifier **${modifier}** ${value ? "on" : "off"}`,
+        "modlog-setting": (setting: string, value: boolean): string => `Turned the modlog's **${setting}** ${value ? "on" : "off"}`,
     },
 };

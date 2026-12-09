@@ -277,6 +277,14 @@ export const Preferences: ConfigMenu<UserConfig> = {
                 get: config => config.preferences.ephemeral,
                 set: async (config, value) => config.setPreference("EPHEMERAL", value),
             },
+            {
+                ...describe("preferences", "dashboard-nsfw"),
+                emoji: [emojis.default.pencil, "default"],
+                type: "boolean",
+                yesNo: true,
+                get: config => config.preferences.dashboardNSFW,
+                set: async (config, value) => config.setPreference("DASHBOARD_NSFW", value),
+            },
         ];
     },
 };

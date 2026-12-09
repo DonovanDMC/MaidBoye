@@ -37,7 +37,10 @@ export type AuditAction =
     | { channel: string; event: LogEvents; type: "logging-removed" }
     | { channel: string; post: AutoPostingTypes; time: number; type: "autoposting-removed" | "autoposting-disabled" | "autoposting-enabled" }
     | { count: number; type: "autoposting-disabled-all" | "autoposting-enabled-all" }
-    | { role: string; type: "selfrole-added" | "selfrole-removed" };
+    | { role: string; type: "selfrole-added" | "selfrole-removed" }
+    | { level: number; role: string; type: "levelrole-added" | "levelrole-removed" }
+    | { modifier: string; type: "welcome-modifier"; value: boolean }
+    | { setting: string; type: "modlog-setting"; value: boolean };
 export type AuditType = AuditAction["type"];
 
 export interface AuditEntry { action: AuditAction; createdAt: Date; failed: boolean; id: string; userID: string }
@@ -114,6 +117,10 @@ export function describeAudit(action: AuditAction): string {
         case "autoposting-enabled-all": return t(`audit.actions.${action.type}`, action.count);
         case "selfrole-added":
         case "selfrole-removed": return t(`audit.actions.${action.type}`, action.role);
+        case "levelrole-added":
+        case "levelrole-removed": return t(`audit.actions.${action.type}`, action.role, action.level);
+        case "welcome-modifier": return t("audit.actions.welcome-modifier", readableConstant(action.modifier), action.value);
+        case "modlog-setting": return t("audit.actions.modlog-setting", readableConstant(action.setting.replace(/^MODLOG_/, "")), action.value);
         case "modlog-reset":
         case "welcome-reset":
         case "welcome-set": return t(`audit.actions.${action.type}`);

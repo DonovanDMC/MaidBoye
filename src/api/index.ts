@@ -5,6 +5,7 @@ import Config from "../config/Config.ts";
 import { captureError } from "../util/ErrorReporting.ts";
 import { getLogger } from "../util/Logger.ts";
 
+import dashboard from "./routes/dashboard.tsx";
 import features from "./routes/features.tsx";
 import leveling from "./routes/leveling.ts";
 import links from "./routes/links.tsx";
@@ -48,7 +49,7 @@ export function createRouter(client: MaidBoye): Router {
             return new Response("Internal Server Error", { status: 500 });
         },
     }));
-    for (const register of [status, features, leveling, links, votes, welcome]) register(router, client);
+    for (const register of [status, dashboard, features, leveling, links, votes, welcome]) register(router, client);
     return router;
 }
 

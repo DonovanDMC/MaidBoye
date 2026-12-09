@@ -65,6 +65,7 @@ export default {
             "e621-no-flash": { name: "E621 No Flash", description: "Hide flash posts in `/e621`" },
             "e621-no-video": { name: "E621 No Video", description: "Hide video posts in `/e621`" },
             "e621-thumbnail-type": { name: "E621 Thumbnail Type", description: "What to show for video posts in `/e621`. This wins over the server's setting", short: "What to show for e621 video posts" },
+            "dashboard-nsfw": { name: "Dashboard NSFW", description: "Show NSFW items and achievements on your profile in my web dashboard", short: "Show NSFW things on the web dashboard" },
             "ephemeral": { name: "Ephemeral", description: "Make most of my replies to you only visible to you", short: "Make my replies only visible to you" },
         },
     },
