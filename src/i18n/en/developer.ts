@@ -52,6 +52,12 @@ export default {
         line: (user: string, test: boolean, list: string, weight: number): string => `${user} ${test ? "sent a test vote from" : "voted on"} **${list}**${weight > 1 ? ` (counts as ${weight})` : ""}`,
         total: (total: number): string => `They've voted **${total.toLocaleString()}** time${total === 1 ? "" : "s"}.`,
     },
+    // client warn and error events, on the error webhook
+    clientEvent: {
+        warn: "Client Warning",
+        error: "Client Error",
+        shard: (id: number): string => `Shard #${id}`,
+    },
     // the status webhook
     shards: {
         Ready: { title: "Shard Ready", body: (id: number): string => `Shard #${id} is ready.` },

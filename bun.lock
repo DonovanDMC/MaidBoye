@@ -17,7 +17,7 @@
         "dbmate": "^2.38.2",
         "e621": "^3.8.2",
         "imgen": "^1.0.1",
-        "oceanic.js": "https://pkg.pr.new/oceanic.js@8ab3ed4",
+        "oceanic.js": "https://pkg.pr.new/oceanic.js@a23a130",
         "yiffy": "^3.0.1",
       },
       "devDependencies": {
@@ -494,7 +494,7 @@
 
     "node-releases": ["node-releases@2.0.65", "", {}, "sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA=="],
 
-    "oceanic.js": ["oceanic.js@https://pkg.pr.new/oceanic.js@8ab3ed4", { "dependencies": { "tslib": "^2.9.1", "ws": "^8.23.1" }, "optionalDependencies": { "@discordjs/voice": "^0.19.2" }, "peerDependencies": { "erlpack": "^0.1.4", "pako": "^3.0.0", "zlib-sync": "^0.1.10", "zstd-napi": "^0.0.12" }, "optionalPeers": ["erlpack", "pako", "zlib-sync", "zstd-napi"] }, "sha512-nxIyfXstVWoEIwTDOM5hTR30H19qEE0tStMPA+e5vpftSA6LaozZPyUBuKHuoRPFbLM1zQMSOKaKV5m3uKm+4w=="],
+    "oceanic.js": ["oceanic.js@https://pkg.pr.new/oceanic.js@a23a130", { "dependencies": { "tslib": "^2.9.1", "ws": "^8.23.1" }, "optionalDependencies": { "@discordjs/voice": "^0.19.2" }, "peerDependencies": { "erlpack": "^0.1.4", "pako": "^3.0.0", "zlib-sync": "^0.1.10", "zstd-napi": "^0.0.12" }, "optionalPeers": ["erlpack", "pako", "zlib-sync", "zstd-napi"] }, "sha512-qXfWUKUjnWMS1k65Zn4tafhPFSfVC/pFRRzBPIJVNvfWdC3oEQszv+XSGIqM/L8o2XoLPUh8B/xu41I3E1ZcUw=="],
 
     "optionator": ["optionator@0.9.4", "", { "dependencies": { "deep-is": "^0.1.3", "fast-levenshtein": "^2.0.6", "levn": "^0.4.1", "prelude-ls": "^1.2.1", "type-check": "^0.4.0", "word-wrap": "^1.2.5" } }, "sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g=="],
 
