@@ -16,8 +16,9 @@ export async function markJoined(guild: string): Promise<void> {
     await DB`UPDATE guilds SET left_at = NULL WHERE id = ${guild}`;
 }
 
-export async function markLeft(guild: string): Promise<void> {
-    await DB`UPDATE guilds SET left_at = CURRENT_TIMESTAMP(3) WHERE id = ${guild} AND left_at IS NULL`;
+/** False if it was already marked, or we have nothing for it */
+export async function markLeft(guild: string): Promise<boolean> {
+    return (await DB`UPDATE guilds SET left_at = CURRENT_TIMESTAMP(3) WHERE id = ${guild} AND left_at IS NULL` as { count: number }).count > 0;
 }
 
 export async function purgeGuild(guild: string): Promise<void> {
