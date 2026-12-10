@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { verifyJWT, verifySignature } from "../src/api/VoteVerify.ts";
-import { BotLists, getStats, isVoteList, postStats, UntrackedVoteLists, VoteLists, type ReadVote, type VoteList } from "../src/util/BotLists.ts";
+import { BotLists, claimRun, getStats, isVoteList, postStats, UntrackedVoteLists, VoteLists, type ReadVote, type VoteList } from "../src/util/BotLists.ts";
 
 import type MaidBoye from "../src/Client.ts";
 
@@ -144,8 +144,18 @@ describe("posting stats", () => {
         expect(postStats(client, { ...BotLists.topgg, stats: { ...BotLists.topgg.stats, token: () => "token" } })).rejects.toThrow("401");
     });
 
-    test("discordplace.com every 5 minutes, the rest every 15", () => {
+    test("discordplace.com every 5 minutes, discord.place every 6 hours, the rest every 15", () => {
         expect(BotLists.discordplacecom.stats.every).toBe(5 * 60_000);
+        expect(BotLists.discordplace.stats.every).toBe(6 * 60 * 60_000);
         expect("every" in BotLists.topgg.stats).toBe(false);
     });
+});
+
+test.skipIf(process.env.MAIDBOYE_TEST_REDIS_URL === undefined)("a run is only claimed once per interval, across restarts", async () => {
+    const name = `test:${Date.now()}`;
+    expect(await claimRun(name, 60_000)).toBe(0);
+    const left = await claimRun(name, 60_000);
+    expect(left).toBeGreaterThan(55_000);
+    expect(left).toBeLessThanOrEqual(60_000);
+    expect(await claimRun(`${name}:other`, 60_000)).toBe(0);
 });

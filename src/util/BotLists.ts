@@ -2,6 +2,7 @@ import { ApplicationCommandOptionTypes, ApplicationCommandTypes } from "oceanic.
 
 import { authorized, readJSON, readUser, verifyJWT, verifySignature } from "../api/VoteVerify.ts";
 import Config from "../config/Config.ts";
+import Redis from "../db/Redis.ts";
 
 import CommandHandler from "./cmd/CommandHandler.ts";
 import { postDiscordplaceUsage } from "./DiscordplaceUsage.ts";
@@ -184,7 +185,8 @@ export const BotLists = defineLists({
     discordplace: {
         name: "discord.place",
         vote: `https://discord.place/bots/${BOT}`,
-        stats: { token: () => Config.botLists.discordPlace, method: "PATCH", url: bot => `https://api.discord.place/bots/${bot}/stats`, body: s => ({ command_count: s.commandCount, server_count: s.guilds }) },
+        // they revoke the key if it's posted more often than this
+        stats: { every: hours(6), token: () => Config.botLists.discordPlace, method: "PATCH", url: bot => `https://api.discord.place/bots/${bot}/stats`, body: s => ({ command_count: s.commandCount, server_count: s.guilds }) },
         votes: { cooldown: hours(24), secret: () => Config.votes.discordPlace, read: byHeader(body => vote(readUser(body.user), { test: body.test === true })) },
     },
     bumpedgg: {
@@ -265,21 +267,44 @@ export async function postStats(client: MaidBoye, list: BotList & { stats: Stats
     if (!res.ok) throw new Error(`request returned ${res.status} ${res.statusText}`);
 }
 
-const timers: Array<Timer> = [];
+/** Ms until the task can run again. 0 means it's been claimed, and should run now */
+export async function claimRun(name: string, every: number): Promise<number> {
+    const key = `botlists:last:${name}`;
+    if (await Redis.set(key, String(Date.now()), "PX", String(every), "NX") !== null) return 0;
+    const left = await Redis.pttl(key);
+    // missing or no expiry, try again soon
+    return left > 0 ? left : 1000;
+}
+
+// the last run is kept in redis, so restarts don't post again before it's due
+function schedule(name: string, label: string, every: number, task: () => Promise<void>): void {
+    const run = async (): Promise<void> => {
+        let wait = every;
+        try {
+            wait = await claimRun(name, every);
+            if (wait === 0) {
+                wait = every;
+                await task();
+            }
+        } catch (err) {
+            log.warn(`Failed to ${label}:`, err);
+        }
+        setTimeout(() => void run(), wait);
+    };
+    void run();
+}
+
+let started = false;
 export function startBotLists(client: MaidBoye): void {
-    if (timers.length !== 0 || Config.development) return;
-    for (const list of Object.values(BotLists as Record<string, BotList>)) {
+    if (started || Config.development) return;
+    started = true;
+    for (const [key, list] of Object.entries(BotLists as Record<string, BotList>)) {
         if (list.stats === undefined || list.stats.token() === null) continue;
         const withStats = list as BotList & { stats: StatsPoster };
-        const post = (): void => void postStats(client, withStats).then(() => { log.debug(`Posted stats to ${list.name}`); }, (err: unknown) => {
-            log.warn(`Failed to post stats to ${list.name}:`, err);
+        schedule(`${key}:stats`, `post stats to ${list.name}`, list.stats.every ?? minutes(15), async () => {
+            await postStats(client, withStats);
+            log.debug(`Posted stats to ${list.name}`);
         });
-        post();
-        timers.push(setInterval(post, list.stats.every ?? minutes(15)));
     }
-    const usage = (): void => void postDiscordplaceUsage(client).catch((err: unknown) => {
-        log.warn("Failed to post usage to discordplace.com:", err);
-    });
-    usage();
-    timers.push(setInterval(usage, minutes(15)));
+    schedule("discordplacecom:usage", "post usage to discordplace.com", minutes(15), () => postDiscordplaceUsage(client));
 }
