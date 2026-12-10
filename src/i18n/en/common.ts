@@ -30,6 +30,26 @@ export default {
         "fuck me": "I-I don't even know you.. b-buy me dinner first?",
         "bend over": "N-not in front of everyone ~w~",
     },
+    chat: {
+        // a mention on its own
+        help: (settings: string): string => `H-hi, I'm Maid Boye~ Mention me with a message and I'll chat back, or type \`/\` to see all my commands!\n-# Don't want me chatting? Turn it off for yourself or the whole server in ${settings}.`,
+        // under everything the model writes
+        disclaimer: (settings: string): string => `-# Written by AI, so I might say something weird or wrong. Turn it off in ${settings}.`,
+        flag: {
+            button: "Flag",
+            // what the reply is changed to
+            replaced: "[RESPONSE REPORTED]",
+            done: "Thanks, I've sent that reply off to be looked at.",
+            already: "That reply has already been flagged.",
+            notAllowed: "Only the person who mentioned me or someone who can manage messages can flag this.",
+        },
+        // when the model can't answer and it isn't one of the replies above
+        fallback: (n: number): string => [
+            "I-I.. I don't know what to say~",
+            "Eep! You caught me off guard.. a-ask me again in a bit?",
+            "U-um.. my head's all fuzzy right now, sorry~",
+        ][n % 3]!,
+    },
     // shared checks before a command or component runs
     checks: {
         error: (code: string, support: string): string => `S-sorry, I messed that up.. I-I'm usually better than this, I promise!\nYou can try again, or tell one of my developers about it!\n\nCode: \`${code}\`\nSupport Server: <${support}>`,

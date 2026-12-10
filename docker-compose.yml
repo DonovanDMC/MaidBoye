@@ -62,6 +62,25 @@ services:
     labels:
       - "hostname=redis.maidboye.containers.local"
 
+  # what mentions are answered with, only run with: docker compose --profile chat up. the bot falls back to fixed replies without it.
+  # the same as production's, see stacks/maidboye in ServerConfig. the model is downloaded on the first start
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-v1.1.1
+    profiles: [chat]
+    command: [
+      "-mu", "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf",
+      "-m", "/models/gemma-4-E2B-it-Q4_K_M.gguf",
+      "--threads", "3", "--parallel", "1", "-c", "2048", "--no-webui", "--host", "0.0.0.0", "--port", "8080",
+    ]
+    volumes:
+      - llm_data:/models
+    healthcheck:
+      interval: 10s
+      timeout: 2s
+      # the first start downloads about 3gb
+      start_period: 10m
+      test: curl -fs http://127.0.0.1:8080/health
+
   # docker compose run --rm tests. a throwaway database and redis, nothing is kept
   tests:
     image: oven/bun:1.4.4-alpine
@@ -112,6 +131,7 @@ services:
 
 volumes:
   bot_data:
+  llm_data:
   postgres_data:
   redis_data:
 

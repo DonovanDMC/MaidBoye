@@ -22,6 +22,8 @@ const COUNTERS = [
     ["components", "interactions:MESSAGE_COMPONENT"],
     ["modals", "interactions:MODAL_SUBMIT"],
     ["events", "gateway:0"],
+    ["chatReplies", "chat:replies"],
+    ["chatRefusals", "chat:refusals"],
 ] as const;
 
 export async function StaffPage({ client, flash, session }: { client: MaidBoye; flash: Flash | null; session: Session }): Promise<string> {

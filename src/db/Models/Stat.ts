@@ -15,9 +15,13 @@ export enum StatType {
     SAUCE_SUCCESS = 10,
     SAUCE_FAIL = 11,
     SAUCE_RATELIMITED = 12,
+    CHAT_REPLY = 13,
+    CHAT_REFUSAL = 14,
 }
 
 export interface StatProperties {
+    CHAT_REFUSAL: [];
+    CHAT_REPLY: [];
     FAILED_RESTRICTION: [restriction: string];
     GATEWAY_RECIEVE: [payload: number, event: string | null];
     GATEWAY_SEND: [];

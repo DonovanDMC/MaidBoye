@@ -44,6 +44,11 @@ const Config = new ConfigBuilder("MAIDBOYE")
         // the dashboard's session is sent to this and every subdomain of it, so it works on both of the above
         .config("cookieDomain", { default: (_api, root) => root.development ? null : "maid.gay" }))
 
+    // the llama.cpp server mentions are answered with, the stack's llm service. replies fall back to fixed ones when it can't be reached
+    .subconfig("chat", chat => chat
+        .config("url", { default: "http://llm:8080" })
+        .config("timeout", { type: "integer", default: 20_000 }))
+
     // stored data is encrypted with these, so they can never change
     .subconfig("encryption", encryption => encryption
         .config("key", { required: true })
@@ -55,7 +60,9 @@ const Config = new ConfigBuilder("MAIDBOYE")
         .config("error", { revive: webhook, default: null })
         .config("status", { revive: webhook, default: null })
         .config("guilds", { revive: webhook, default: null })
-        .config("votes", { revive: webhook, default: null }))
+        .config("votes", { revive: webhook, default: null })
+        // flagged chat replies
+        .config("chat", { revive: webhook, default: null }))
 
     .subconfig("votes", votes => votes
         .config("topgg", { default: null })

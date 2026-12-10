@@ -36,6 +36,7 @@ export const PreferenceBits = {
     DISABLE_VOTE_DMS: 1n << 13n,
     DASHBOARD_NSFW: 1n << 14n,
     VOTE_REMINDERS: 1n << 15n,
+    DISABLE_CHAT: 1n << 16n,
 };
 export type PreferenceName = keyof typeof PreferenceBits;
 export type ExcludedPreferences = `DEFAULT_YIFF_TYPE_${"GAY" | "STRAIGHT" | "LESBIAN" | "GYNOMORPH" | "ANDROMORPH"}` | `E621_THUMBNAIL_TYPE_${"NONE" | "IMAGE" | "GIF"}`;
@@ -53,6 +54,7 @@ const YIFF_TYPE_BITS: Record<YiffType, bigint> = {
 export interface Preferences {
     dashboardNSFW: boolean;
     defaultYiffType: YiffType;
+    disableChat: boolean;
     disableMarriageRequests: boolean;
     disableSnipes: boolean;
     disableVoteDMs: boolean;
@@ -71,6 +73,7 @@ export function parsePreferences(value: bigint): Preferences {
         disableVoteDMs: hasBits(value, PreferenceBits.DISABLE_VOTE_DMS),
         dashboardNSFW: hasBits(value, PreferenceBits.DASHBOARD_NSFW),
         voteReminders: hasBits(value, PreferenceBits.VOTE_REMINDERS),
+        disableChat: hasBits(value, PreferenceBits.DISABLE_CHAT),
         ephemeral: hasBits(value, PreferenceBits.EPHEMERAL),
         defaultYiffType,
         e621ThumbnailType: !hasBits(value, PreferenceBits.E621_THUMBNAIL_TYPE_NONE) && (hasBits(value, PreferenceBits.E621_THUMBNAIL_TYPE_IMAGE) || hasBits(value, PreferenceBits.E621_THUMBNAIL_TYPE_GIF)) ? "image" : "none",

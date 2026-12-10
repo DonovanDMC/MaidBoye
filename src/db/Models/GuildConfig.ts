@@ -47,15 +47,17 @@ export const SettingsBits = {
     MODLOG_CASE_DELETING_ENABLED: 1n << 5n,
     MODLOG_CASE_EDITING_ENABLED: 1n << 6n,
     MODLOG_MODIFY_OTHERS_CASES_ENABLED: 1n << 7n,
-    // 8 and 11 were if we made the modlog and welcome webhooks, the webhooks table has that now
+    // 8 was if we made the modlog webhook, the webhooks table has that now and the migration cleared it
+    DISABLE_CHAT: 1n << 8n,
     DM_BLAME: 1n << 9n,
     WELCOME_ENABLED: 1n << 10n,
+    // 11 was the same for the welcome webhook, and is free
 };
 export type SettingName = keyof typeof SettingsBits;
 export type ExcludedSettings = "MODLOG_ENABLED" | "MODLOG_CASE_DELETING_ENABLED" | "MODLOG_CASE_EDITING_ENABLED" | "MODLOG_MODIFY_OTHERS_CASES_ENABLED";
 
 export function parseSettings(value: bigint): {
-    announceLevelUp: boolean; autoSourcing: boolean; commandImages: boolean; dmBlame: boolean; modlogCaseDeletingEnabled: boolean; modlogCaseEditingEnabled: boolean;
+    announceLevelUp: boolean; autoSourcing: boolean; chatDisabled: boolean; commandImages: boolean; dmBlame: boolean; modlogCaseDeletingEnabled: boolean; modlogCaseEditingEnabled: boolean;
     modlogEnabled: boolean; modlogModifyOthersCasesEnabled: boolean; snipeDisabled: boolean; welcomeEnabled: boolean;
 } {
     return {
@@ -69,6 +71,7 @@ export function parseSettings(value: bigint): {
         modlogModifyOthersCasesEnabled: hasBits(value, SettingsBits.MODLOG_MODIFY_OTHERS_CASES_ENABLED),
         dmBlame: hasBits(value, SettingsBits.DM_BLAME),
         welcomeEnabled: hasBits(value, SettingsBits.WELCOME_ENABLED),
+        chatDisabled: hasBits(value, SettingsBits.DISABLE_CHAT),
     };
 }
 

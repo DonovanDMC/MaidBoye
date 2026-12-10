@@ -2,7 +2,7 @@ import { MessageFlags } from "oceanic.js";
 
 import Config from "../config/Config.ts";
 import GuildConfig from "../db/Models/GuildConfig.ts";
-import { t } from "../i18n/index.ts";
+import { handleMention } from "../util/Chat.ts";
 import { defineEvent } from "../util/ClientEvent.ts";
 import { runLeveling } from "../util/Leveling.ts";
 import { getLogger } from "../util/Logger.ts";
@@ -17,8 +17,6 @@ import type { AnyTextableGuildChannel, Message } from "oceanic.js";
 const IMAGE = /\.(?:a?png|jpe?g|webp|webm|gif)$/i;
 const MD5_NAME = /^([\da-f]{32})\.(?:a?png|jpe?g|webp|webm|gif)$/i;
 const MAX_SIZE = 10 * 1024 * 1024;
-
-const Replies = ["make me", "fuck me", "bend over"] as const;
 
 async function postSources(client: MaidBoye, msg: Message<AnyTextableGuildChannel>, result: SauceResult | null): Promise<void> {
     const links = result === null ? [] : sauceLinks(result).slice(0, 10);
@@ -60,12 +58,7 @@ export default defineEvent("messageCreate", async function messageCreateEvent(ms
     if (await MessageCommands.run(this, msg)) return;
     if (msg.inCachedGuildChannel()) await runLeveling(msg);
 
-    const mention = new RegExp(`^<@!?${this.user.id}> (.+)`, "s").exec(msg.content)?.[1]?.toLowerCase();
-    const reply = mention === undefined ? undefined : Replies.find(text => mention.startsWith(text));
-    if (reply !== undefined) {
-        await this.rest.channels.createMessage(msg.channelID, { content: t(`common.replies.${reply}`) });
-        return;
-    }
+    if (await handleMention(this, msg)) return;
 
     if (!msg.inCachedGuildChannel()) return;
     await autoSource(this, msg).catch((err: unknown) => {

@@ -11,6 +11,7 @@ export default {
         notEnoughCoins: (user: string, balance: number): string => `${user} only has ${balance.toLocaleString()} coins.`,
         item: (user: string, item: string, amount: number, total: number): string => `${amount >= 0 ? "Gave" : "Took"} ${Math.abs(amount)}x ${item} ${amount >= 0 ? "to" : "from"} ${user}, they have ${total} now.`,
         notEnoughItems: (user: string, item: string): string => `${user} doesn't have that many ${item}.`,
+        chat: (disabled: boolean, changed: boolean): string => `Chat is ${changed ? "now " : ""}${disabled ? "off everywhere, mentions only get the fixed replies" : "on, servers and users can still turn it off"}.`,
         cooldowns: (user: string, count: number): string => `Cleared ${count} ${count === 1 ? "cooldown" : "cooldowns"} for ${user}.`,
     },
     eval: {
@@ -18,6 +19,14 @@ export default {
         time: (time: string): string => `Time Taken: ${time}`,
         input: "Input",
         output: "Output",
+    },
+    // the webhook for flagged chat replies
+    chatFlag: {
+        title: (nsfw: boolean): string => `Flagged chat reply (${nsfw ? "age-restricted" : "safe"} persona)`,
+        prompt: "Message",
+        promptDeleted: "*deleted before it was flagged*",
+        response: "Reply",
+        details: (author: string, flagger: string, guild: string | null, link: string): string => `Mentioned by: ${author}\nFlagged by: ${flagger}\nServer: ${guild ?? "DMs"}\n${link}`,
     },
     // the guild join and leave webhook
     guilds: {

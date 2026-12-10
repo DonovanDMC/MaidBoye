@@ -72,7 +72,7 @@ export default {
         usage: "Usage",
         allTime: "All Time",
         session: "Since Restart",
-        counters: { slash: "Slash Commands", context: "User Commands", components: "Buttons & Menus", modals: "Forms", events: "Gateway Events" },
+        counters: { slash: "Slash Commands", context: "User Commands", components: "Buttons & Menus", modals: "Forms", events: "Gateway Events", chatReplies: "Chat Replies", chatRefusals: "Chat Refusals" },
         growth: "Servers Joined & Left",
         today: "Today",
         joined: "Joined",

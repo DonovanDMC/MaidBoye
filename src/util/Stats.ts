@@ -21,6 +21,13 @@ function keysFor(type: keyof StatProperties, args: ReadonlyArray<unknown>): Arra
             if (op === GatewayOPCodes.DISPATCH && event) keys.push(...both(`events:${event}`));
             return keys;
         }
+        // only counted, nothing about what was said
+        case "CHAT_REPLY": {
+            return both("chat:replies");
+        }
+        case "CHAT_REFUSAL": {
+            return both("chat:refusals");
+        }
         case "FAILED_RESTRICTION": {
             return both(`restrictionFail:${args[0] as string}`);
         }

@@ -46,6 +46,8 @@ export async function deleteUserData(id: string): Promise<void> {
     const levels = await scanKeys(`leveling:${id}:*`);
     if (levels.length !== 0) await Redis.del(...levels);
     await deleteSnipes(id);
+    // flags of their messages, and ones they made
+    await DB`DELETE FROM chat_flags WHERE author_id = ${id} OR flagged_by = ${id}`;
     await Vote.deleteForUser(id);
     getLogger("DataDeletion").info(`Deleted data for user ${id}`);
 }

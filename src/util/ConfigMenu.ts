@@ -238,6 +238,14 @@ export const Preferences: ConfigMenu<UserConfig> = {
                 set: async (config, value) => config.setPreference("DISABLE_SNIPES", value),
             },
             {
+                ...describe("preferences", "disable-chat"),
+                emoji: [emojis.default.pencil, "default"],
+                type: "boolean",
+                yesNo: true,
+                get: config => config.preferences.disableChat,
+                set: async (config, value) => config.setPreference("DISABLE_CHAT", value),
+            },
+            {
                 ...describe("preferences", "disable-vote-dms"),
                 emoji: [emojis.default.pencil, "default"],
                 type: "boolean",
@@ -325,6 +333,14 @@ export const Settings: ConfigMenu<GuildConfig> = {
                 yesNo: true,
                 get: config => config.settings.snipeDisabled,
                 set: async (config, value) => config.setSetting("SNIPE_DISABLED", value),
+            },
+            {
+                ...describe("settings", "disable-chat"),
+                emoji: [emojis.default.pencil, "default"],
+                type: "boolean",
+                yesNo: true,
+                get: config => config.settings.chatDisabled,
+                set: async (config, value) => config.setSetting("DISABLE_CHAT", value),
             },
             {
                 ...describe("settings", "dm-blame"),
