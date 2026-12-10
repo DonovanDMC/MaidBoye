@@ -14,6 +14,7 @@ import { emojis } from "./Emojis.ts";
 import { isNSFW } from "./Images.ts";
 import { getLogger } from "./Logger.ts";
 import { track } from "./Stats.ts";
+import { elapsed, now } from "./Time.ts";
 
 import type MaidBoye from "../Client.ts";
 
@@ -166,7 +167,9 @@ export async function handleMention(client: MaidBoye, msg: Message): Promise<boo
     if (!await cooledDown(msg)) return true;
     void client.rest.channels.sendTyping(msg.channelID).catch(() => null);
     const nsfw = isAgeRestricted(msg);
+    const start = now();
     const generated = await generate(text, nsfw);
+    log.info(`${nsfw ? "NSFW" : "SFW"} chat by ${msg.author.tag} (${msg.author.id}) in ${msg.guildID ?? "DMs"} with "${text}", ${generated === null ? "fell back" : "replied"} in ${elapsed(start)}`);
     if (generated === null) await reply(fallbackReply(text));
     else await reply(`${generated}\n${t("common.chat.disclaimer", await commandMention("settings"))}`, flagButton(msg.author.id, nsfw));
     return true;
