@@ -15,6 +15,7 @@ export default defineComponent<ValidLocation.BOTH, { author: string; nsfw: boole
             await interaction.reply({ content: t("common.chat.flag.notAllowed"), flags: MessageFlags.EPHEMERAL });
             return;
         }
+        const response = replyText(interaction.message.content);
         // replaced first, finding what it replied to can take a bit
         await interaction.editParent({ content: t("common.chat.flag.replaced"), components: [] });
         const flag = {
@@ -25,7 +26,7 @@ export default defineComponent<ValidLocation.BOTH, { author: string; nsfw: boole
             flaggedBy: interaction.user.id,
             nsfw,
             prompt: null as string | null,
-            response: replyText(interaction.message.content),
+            response,
         };
         // the way the model saw it
         const prompt = await findPrompt(this, interaction.message);

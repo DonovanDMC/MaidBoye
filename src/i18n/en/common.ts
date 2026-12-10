@@ -38,8 +38,8 @@ export default {
         flag: {
             button: "Flag",
             // what the reply is changed to
-            replaced: "[RESPONSE REPORTED]",
-            done: "Thanks, I've sent that reply off to be looked at.",
+            replaced: "*This reply was flagged..* I-I'm so sorry, I didn't mean to say something like that >~<",
+            done: "S-sorry about that.. I've sent it off so someone can look at what I said.",
             already: "That reply has already been flagged.",
             notAllowed: "Only the person who mentioned me or someone who can manage messages can flag this.",
         },
