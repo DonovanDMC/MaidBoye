@@ -56,6 +56,8 @@ export interface VoteWebhook {
 
 export interface BotList {
     name: string;
+    // the list won't let the bot's owner vote for it
+    noSelfVote?: boolean;
     stats?: StatsPoster;
     // where to vote. a list with one and no webhook is shown in /vote as one we can't track
     vote?: string;
@@ -178,6 +180,7 @@ export const BotLists = defineLists({
     },
     discoverfluxpointdev: {
         name: "discover.fluxpoint.dev",
+        noSelfVote: true,
         vote: `https://discover.fluxpoint.dev/bot/${BOT}`,
         stats: { token: () => Config.botLists.discoverFluxpointDev, url: bot => `https://discover.fluxpoint.dev/api/bot/${bot}/stats`, body: s => ({ servers: s.guilds, shards: s.shardCount }) },
         votes: { cooldown: hours(12), secret: () => Config.votes.discoverFluxpointDev, read: byHeader(body => vote(readUser(field(body, "user", "id")))) },
@@ -204,6 +207,7 @@ export const BotLists = defineLists({
     },
     discordplacecom: {
         name: "discordplace.com",
+        noSelfVote: true,
         vote: `https://discordplace.com/bots/${BOT}`,
         // the sync has the stats too, and they want it every 5 minutes
         stats: {

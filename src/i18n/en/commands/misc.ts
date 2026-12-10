@@ -140,6 +140,7 @@ export default {
         title: "Vote For Me",
         ready: "you can vote now!",
         again: (time: string): string => `you can vote again ${time}`,
+        noSelfVote: "it won't let you vote for your own bot..",
         untracked: "The lists below don't tell me when you vote, so I can't give you anything for it.. but it still helps!",
         listLine: (list: string, status: string): string => `**${list}**: ${status}`,
         intro: "Voting helps more people find me.. b-but you'll always be my favorite~",

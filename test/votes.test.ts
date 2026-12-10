@@ -104,6 +104,7 @@ test("the list of lists", () => {
     // what's saved with votes, so they can't change
     expect(VoteLists.map(list => list.key)).toEqual(["topgg", "discordbotlist", "discordlist", "discoverfluxpointdev", "discordplace", "bumpedgg", "discordplacecom"]);
     expect(UntrackedVoteLists.map(list => list.name)).toEqual(["discordbots.net", "discordextremelist.xyz"]);
+    expect(Object.entries(BotLists).filter(([, list]) => "noSelfVote" in list && list.noSelfVote).map(([key]) => key)).toEqual(["discoverfluxpointdev", "discordplacecom"]);
     expect(isVoteList("topgg")).toBe(true);
     expect(isVoteList("discordbotsgg")).toBe(false);
 });

@@ -1,9 +1,10 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
 import { ApplicationCommandOptionTypes, type InteractionContent, type MessageActionRow } from "oceanic.js";
 
+import Config from "../../../config/Config.ts";
 import Vote from "../../../db/Models/Vote.ts";
 import { t } from "../../../i18n/index.ts";
-import { UntrackedVoteLists, VoteLists } from "../../../util/BotLists.ts";
+import { UntrackedVoteLists, VoteLists, type BotList } from "../../../util/BotLists.ts";
 import Command, { type CommandInteraction, type ComponentInteraction } from "../../../util/cmd/Command.ts";
 import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
@@ -64,9 +65,16 @@ export default new Command(import.meta.url, "vote")
         const [latest, total] = await Promise.all([Vote.getLatest(interaction.user.id), Vote.getCount(interaction.user.id)]);
         const lines: Array<string> = [];
         const components = new ComponentBuilder<MessageActionRow>(4);
+        // the lists are under a developer's account, and some don't let them vote
+        const own = (list: BotList): boolean => list.noSelfVote === true && Config.developers.includes(interaction.user.id);
 
-        for (const { key, name: label, vote: url } of VoteLists) {
-            components.addURLButton({ url, label });
+        for (const list of VoteLists) {
+            const { key, name: label, vote: url } = list;
+            components.addURLButton({ url, label, disabled: own(list) });
+            if (own(list)) {
+                lines.push(t("commands.vote.listLine", label, t("commands.vote.noSelfVote")));
+                continue;
+            }
             const vote = latest[key];
             const ready = vote === undefined || vote.expiresAt.getTime() <= Date.now();
             lines.push(t("commands.vote.listLine", label, ready ? t("commands.vote.ready") : t("commands.vote.again", discordTime(vote.expiresAt, "R"))));
@@ -76,9 +84,9 @@ export default new Command(import.meta.url, "vote")
             lines.push("", t("commands.vote.untracked"));
         }
 
-        for (const { name: label, vote: url } of UntrackedVoteLists) {
-            components.addURLButton({ url, label });
-            lines.push(`**${label}**`);
+        for (const list of UntrackedVoteLists) {
+            components.addURLButton({ url: list.vote, label: list.name, disabled: own(list) });
+            lines.push(own(list) ? t("commands.vote.listLine", list.name, t("commands.vote.noSelfVote")) : `**${list.name}**`);
         }
 
         await interaction.reply({
