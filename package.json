@@ -42,7 +42,7 @@
     "dbmate": "^2.38.2",
     "e621": "^3.8.2",
     "imgen": "^1.0.1",
-    "oceanic.js": "https://pkg.pr.new/oceanic.js@a23a130",
+    "oceanic.js": "https://pkg.pr.new/oceanic.js@c056c2b",
     "yiffy": "^3.0.1"
   },
   "devDependencies": {
