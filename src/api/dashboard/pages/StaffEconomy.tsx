@@ -1,10 +1,10 @@
 import { tPlain as t } from "../../../i18n/index.ts";
 import { achievementName, Achievements, type AchievementID, getUnlocked, isNSFWAchievement } from "../../../util/Achievements.ts";
+import { BotLists, isVoteList } from "../../../util/BotLists.ts";
 import { cosmeticName, isCosmetic } from "../../../util/Cosmetics.ts";
 import { Places, type PlaceID } from "../../../util/Earning.ts";
 import { type Claim, getBalance, getEconomyLog, getEconomySummary, nextClaim } from "../../../util/Economy.ts";
 import { getInventory, isCrate, isItem, isNSFWItem } from "../../../util/Items.ts";
-import { VoteLists, type VoteList } from "../../../util/Votes.ts";
 import { avatarURL, e, Icon, Page, Pager } from "../Layout.tsx";
 
 import type MaidBoye from "../../../Client.ts";
@@ -34,7 +34,7 @@ function Reason({ client, reason }: { client: MaidBoye; reason: string }): JSX.E
         case "game": return <span safe>{extra === "win" ? t(`${r}.gameWin`, gameLabel(arg)) : t(`${r}.game`, gameLabel(arg))}</span>;
         case "shop": return <span safe>{t(`${r}.shop`, extra === undefined ? itemLabel(arg) : `${itemLabel(arg)} x${extra}`)}</span>;
         case "achievement": return <span safe>{t(`${r}.achievement`, arg in Achievements ? achievementName(arg as AchievementID) : arg)}</span>;
-        case "vote": return <span safe>{t(`${r}.vote`, arg in VoteLists ? VoteLists[arg as VoteList].name : arg)}</span>;
+        case "vote": return <span safe>{t(`${r}.vote`, isVoteList(arg) ? BotLists[arg].name : arg)}</span>;
         case "give": case "gift": case "dev": {
             if (!/^\d{15,21}$/.test(arg)) break;
             return (

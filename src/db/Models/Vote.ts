@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import DB from "../DB.ts";
 
-import type { VoteList } from "../../util/Votes.ts";
+import type { VoteList } from "../../util/BotLists.ts";
 
 export interface VoteData {
     created_at: Date;

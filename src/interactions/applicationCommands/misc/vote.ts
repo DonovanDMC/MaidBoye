@@ -3,12 +3,12 @@ import { ApplicationCommandOptionTypes, type InteractionContent, type MessageAct
 
 import Vote from "../../../db/Models/Vote.ts";
 import { t } from "../../../i18n/index.ts";
+import { UntrackedVoteLists, VoteLists } from "../../../util/BotLists.ts";
 import Command, { type CommandInteraction, type ComponentInteraction } from "../../../util/cmd/Command.ts";
 import { emojis, Icons, Leaderboard } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { discordTime } from "../../../util/Moderation.ts";
 import State from "../../../util/State.ts";
-import { UntrackedVoteLists, VoteLists, type VoteList, type VoteListEntry } from "../../../util/Votes.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -65,18 +65,18 @@ export default new Command(import.meta.url, "vote")
         const lines: Array<string> = [];
         const components = new ComponentBuilder<MessageActionRow>(4);
 
-        for (const [list, { name: label, url }] of Object.entries(VoteLists) as Array<[VoteList, VoteListEntry]>) {
+        for (const { key, name: label, vote: url } of VoteLists) {
             components.addURLButton({ url, label });
-            const vote = latest[list];
+            const vote = latest[key];
             const ready = vote === undefined || vote.expiresAt.getTime() <= Date.now();
-            lines.push(t("commands.vote.listLine", VoteLists[list].name, ready ? t("commands.vote.ready") : t("commands.vote.again", discordTime(vote.expiresAt, "R"))));
+            lines.push(t("commands.vote.listLine", label, ready ? t("commands.vote.ready") : t("commands.vote.again", discordTime(vote.expiresAt, "R"))));
         }
 
         if (UntrackedVoteLists.length > 0) {
             lines.push("", t("commands.vote.untracked"));
         }
 
-        for (const { name: label, url } of UntrackedVoteLists) {
+        for (const { name: label, vote: url } of UntrackedVoteLists) {
             components.addURLButton({ url, label });
             lines.push(`**${label}**`);
         }

@@ -7,6 +7,7 @@ import Vote from "../db/Models/Vote.ts";
 import { t } from "../i18n/index.ts";
 
 import { type AchievementID, checkAchievements, unlockedText } from "./Achievements.ts";
+import { BotLists, isVoteList, type ReadVote, type VoteList } from "./BotLists.ts";
 import { Colors, Economy, Icons } from "./Constants.ts";
 import { formatCoins, getCurrency, milestoneBadge, rewardVote } from "./Economy.ts";
 import { makeEmbed } from "./Embeds.ts";
@@ -17,33 +18,7 @@ import { discordTime } from "./Moderation.ts";
 import type MaidBoye from "../Client.ts";
 import type { MessageActionRow } from "oceanic.js";
 
-const hour = (n: number): number => n * 60 * 60_000;
-export interface VoteListEntry { cooldown: number; name: string; url: string }
-export const VoteLists = {
-    topgg: { cooldown: hour(12), name: "top.gg", url: "https://top.gg/bot/879918811791388705/vote" },
-    discordbotlist: { cooldown: hour(12), name: "discordbotlist.com", url: "https://discordbotlist.com/bots/879918811791388705/upvote" },
-    discordlist: { cooldown: hour(12), name: "discordlist.gg", url: "https://discordlist.gg/bot/879918811791388705/vote" },
-    discoverfluxpointdev: { cooldown: hour(12), name: "discover.fluxpoint.dev", url: "https://discover.fluxpoint.dev/bot/879918811791388705" },
-    discordplace: { cooldown: hour(24), name: "discord.place", url: "https://discord.place/bots/879918811791388705" },
-    bumpedgg: { cooldown: hour(12), name: "bumped.gg", url: "https://bumped.gg/bot/879918811791388705" },
-    discordplacecom: { cooldown: hour(12), name: "discordplace.com", url: "https://discordplace.com/bots/879918811791388705" },
-} satisfies Record<string, VoteListEntry>;
-export type VoteList = keyof typeof VoteLists;
-
-// lists that don't tell us when someone votes, so there's nothing to reward or count
-export const UntrackedVoteLists: Array<{ name: string; url: string }> = [
-    { name: "discordbots.net", url: "https://discordbots.net/bot/4148-maid-boye" },
-    { name: "discordextremelist.xyz", url: "https://discordextremelist.xyz/en-US/bots/879918811791388705" },
-];
-
-export interface IncomingVote {
-    expiresAt?: Date;
-    externalID?: string | null;
-    list: VoteList;
-    test: boolean;
-    user: string;
-    weight?: number;
-}
+export type IncomingVote = ReadVote & { list: VoteList };
 
 const log = getLogger("Votes");
 
@@ -51,7 +26,7 @@ async function postToVotesChannel(client: MaidBoye, vote: IncomingVote, total: n
     const hook = Config.webhooks.votes;
     if (hook === null) return;
     const user = await client.getUser(vote.user);
-    const list = VoteLists[vote.list].name;
+    const list = BotLists[vote.list].name;
     await client.rest.webhooks.execute(hook.id, hook.token, {
         embeds: makeEmbed(false)
             .setTitle(t("developer.votes.title", vote.test))
@@ -80,7 +55,7 @@ async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coin
         const achievements = unlockedText(unlocked, currency, true);
         await dm.createMessage({
             content: [
-                t("commands.vote.thanks", VoteLists[vote.list].name, total, formatCoins(reward.coins, currency), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
+                t("commands.vote.thanks", BotLists[vote.list].name, total, formatCoins(reward.coins, currency), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
                 ...(Economy.milestones.includes(total) ? [t("commands.vote.milestone", milestoneBadge(total), total)] : []),
                 ...(achievements === null ? [] : [achievements]),
                 ...(reminders ? [] : [t("commands.vote.remindersHint")]),
@@ -93,7 +68,7 @@ async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coin
 
 export async function recordVote(client: MaidBoye, incoming: IncomingVote): Promise<Vote | null> {
     if (incoming.test) {
-        log.info(`Test vote from ${incoming.user} on ${VoteLists[incoming.list].name}`);
+        log.info(`Test vote from ${incoming.user} on ${BotLists[incoming.list].name}`);
         void postToVotesChannel(client, incoming, null);
         return null;
     }
@@ -102,10 +77,10 @@ export async function recordVote(client: MaidBoye, incoming: IncomingVote): Prom
         user: incoming.user,
         weight: incoming.weight,
         externalID: incoming.externalID,
-        expiresAt: incoming.expiresAt ?? new Date(Date.now() + VoteLists[incoming.list].cooldown),
+        expiresAt: incoming.expiresAt ?? new Date(Date.now() + BotLists[incoming.list].votes.cooldown),
     });
     if (vote === null) {
-        log.debug(`Ignoring a repeat of ${incoming.user}'s vote on ${VoteLists[incoming.list].name}`);
+        log.debug(`Ignoring a repeat of ${incoming.user}'s vote on ${BotLists[incoming.list].name}`);
         return null;
     }
     const [total, reward] = await Promise.all([Vote.getCount(vote.userID), rewardVote(vote)]);
@@ -114,7 +89,7 @@ export async function recordVote(client: MaidBoye, incoming: IncomingVote): Prom
         log.error(`Checking ${vote.userID}'s achievements failed:`, err);
         return [];
     });
-    log.info(`${vote.userID} voted on ${VoteLists[vote.list].name} (${total} total)`);
+    log.info(`${vote.userID} voted on ${BotLists[vote.list].name} (${total} total)`);
     // not waited on, the lists give up after a few seconds and send it again
     void Promise.all([postToVotesChannel(client, incoming, total), thank(client, vote, total, reward, unlocked)]);
     return vote;
@@ -136,8 +111,8 @@ export async function takeDueReminders(now = new Date()): Promise<Map<string, Ar
     const due = new Map<string, Array<VoteList>>();
     for (const row of rows) {
         // a list that's since been removed
-        if (!(row.list in VoteLists)) continue;
-        due.set(row.user, [...due.get(row.user) ?? [], row.list as VoteList]);
+        if (!isVoteList(row.list)) continue;
+        due.set(row.user, [...due.get(row.user) ?? [], row.list]);
     }
     return due;
 }
@@ -146,11 +121,11 @@ async function remind(client: MaidBoye, user: string, lists: Array<VoteList>): P
     const target = await client.getUser(user);
     if (target === null || target.bot) return;
     const components = new ComponentBuilder<MessageActionRow>(4);
-    for (const list of lists) components.addURLButton({ url: VoteLists[list].url, label: VoteLists[list].name });
+    for (const list of lists) components.addURLButton({ url: BotLists[list].vote, label: BotLists[list].name });
     try {
         const dm = await target.createDM();
         await dm.createMessage({
-            content: `${t("commands.vote.reminder", listNames.format(lists.map(list => `**${VoteLists[list].name}**`)))}\n${t("commands.vote.reminderFooter")}`,
+            content: `${t("commands.vote.reminder", listNames.format(lists.map(list => `**${BotLists[list].name}**`)))}\n${t("commands.vote.reminderFooter")}`,
             components: components.toJSON(),
         });
     } catch {
