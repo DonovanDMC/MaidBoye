@@ -57,8 +57,9 @@ export async function useItem(user: string, item: ItemID, target: string | null)
             const [row] = await DB<Array<{ amount: number }>>`SELECT amount FROM inventory WHERE user_id = ${user} AND item = ${item}`;
             return row !== undefined;
         }
-        if (!await removeItem(user, item)) return false;
-        if (effect === "give" && target !== null) await addItem(target, item);
+        const given = effect === "give" && target !== null;
+        if (!await removeItem(user, item, 1, given ? `give:${target}` : (target === null ? "use" : `use:${target}`))) return false;
+        if (given) await addItem(target, item, 1, `gift:${user}`);
         return true;
     });
 }

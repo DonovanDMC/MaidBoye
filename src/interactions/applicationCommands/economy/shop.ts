@@ -73,7 +73,7 @@ export default new Command(import.meta.url, "shop")
         // paid and given together, so a failure can't take the coins without the item
         const left = await DB.begin<number | null>(async () => {
             const balance = await addCoins(interaction.user.id, -cost, `shop:${id}:${amount}`);
-            if (balance !== null) await addItem(interaction.user.id, id, amount);
+            if (balance !== null) await addItem(interaction.user.id, id, amount, `shop:${id}:${amount}`);
             return balance;
         });
         if (left === null) {

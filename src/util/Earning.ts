@@ -73,7 +73,7 @@ export function rollPerform(random = Math.random): { coins: number; item: ItemID
 
 /** Gives them what they earned with their boosts, the coins after boosting, and their balance after */
 export async function payOut(user: string, rolled: number, item: ItemID | null, reason: string): Promise<{ balance: number; coins: number; multiplier: number }> {
-    if (item !== null) await addItem(user, item);
+    if (item !== null) await addItem(user, item, 1, reason);
     const multiplier = rolled === 0 ? 1 : await coinMultiplier(user), coins = Math.round(rolled * multiplier);
     return { coins, multiplier, balance: coins === 0 ? await getBalance(user) : (await addCoins(user, coins, reason))! };
 }

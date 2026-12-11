@@ -107,14 +107,14 @@ export async function handleEntitlement(client: MaidBoye, e: AnyEntitlement, del
     if (deleted) {
         // refunded. if they've used it already, there's nothing to take back
         const [granted] = await DB<Array<{ id: string }>>`UPDATE entitlements SET granted_at = NULL WHERE id = ${e.id} AND granted_at IS NOT NULL RETURNING id`;
-        if (granted !== undefined && !await removeItem(e.userID, booster)) log.warn(`Couldn't take back a refunded ${booster} from ${e.userID} (${e.id}), it's been used`);
+        if (granted !== undefined && !await removeItem(e.userID, booster, 1, `refund:${e.id}`)) log.warn(`Couldn't take back a refunded ${booster} from ${e.userID} (${e.id}), it's been used`);
         return;
     }
     if (!e.consumed) {
         const given = await DB.begin<boolean>(async () => {
             const [row] = await DB<Array<{ id: string }>>`UPDATE entitlements SET granted_at = CURRENT_TIMESTAMP(3) WHERE id = ${e.id} AND granted_at IS NULL RETURNING id`;
             if (row === undefined) return false;
-            await addItem(e.userID!, booster);
+            await addItem(e.userID!, booster, 1, `purchase:${e.id}`);
             return true;
         });
         if (given) {
@@ -149,7 +149,7 @@ export async function syncEntitlements(client: MaidBoye): Promise<void> {
 /** Uses one of their boosters, giving when it ends. Null if they don't have one. Using another before it ends adds to it */
 export async function useBooster(user: string, booster: BoosterID): Promise<Date | null> {
     return DB.begin<Date | null>(async () => {
-        if (!await removeItem(user, booster)) return null;
+        if (!await removeItem(user, booster, 1, "boost")) return null;
         const [{ ends_at: ends }] = await DB<[{ ends_at: Date }]>`INSERT INTO boosts ${DB({ user_id: user, kind: Boosters[booster].kind, ends_at: new Date(Date.now() + Perks.boosterDuration) })}
             ON CONFLICT (user_id, kind) DO UPDATE SET ends_at = GREATEST(boosts.ends_at, CURRENT_TIMESTAMP(3)) + ${`${Perks.boosterDuration} milliseconds`}::INTERVAL RETURNING ends_at`;
         return ends;

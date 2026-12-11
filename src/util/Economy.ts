@@ -79,7 +79,7 @@ export async function rewardVote(vote: Vote): Promise<{ coins: number; crates: n
     const coins = Rates.vote * vote.weight;
     // the weight is only kept when the list counted it extra
     await addCoins(vote.userID, coins, vote.weight === 1 ? `vote:${vote.list}` : `vote:${vote.list}:${vote.weight}`);
-    await addItem(vote.userID, "vote-crate", vote.weight);
+    await addItem(vote.userID, "vote-crate", vote.weight, vote.weight === 1 ? `vote:${vote.list}` : `vote:${vote.list}:${vote.weight}`);
     return { coins, crates: vote.weight };
 }
 
@@ -182,7 +182,7 @@ export async function runClaim(user: string, type: Claim, currency: Currency, ns
     if (result.multiplier !== 1) text += `\n${boostedNote(result.multiplier)}`;
     if (type !== "weekly" && Math.random() < FindChance[type]) {
         const item = rollItem(undefined, Math.random, nsfw && Math.random() < FindChance.nsfw);
-        await addItem(user, item);
+        await addItem(user, item, 1, type);
         text += `\n\n${t("commands.found", itemName(item))}`;
     }
     return text;

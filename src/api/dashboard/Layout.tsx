@@ -95,13 +95,15 @@ export function Badge({ on, yes = t("dashboard.common.on"), no = t("dashboard.co
     return <span class={on ? "badge on" : "badge off"} safe>{on ? yes : no}</span>;
 }
 
-export function Pager({ base, page, pages }: { base: string; page: number; pages: number }): JSX.Element {
+/** With more than one on a page, param tells them apart and keep holds the others' pages */
+export function Pager({ base, page, pages, param = "page", keep = {} }: { base: string; keep?: Record<string, number>; page: number; pages: number; param?: string }): JSX.Element {
     if (pages <= 1) return <></>;
+    const href = (to: number): string => `${base}?${new URLSearchParams(Object.entries({ ...keep, [param]: to }).map(([k, v]): [string, string] => [k, String(v)])).toString()}`;
     return (
         <div class="pager">
-            {page > 1 ? <a href={`${base}?page=${page - 1}`} safe>{t("dashboard.common.previous")}</a> : ""}
+            {page > 1 ? <a href={href(page - 1)} safe>{t("dashboard.common.previous")}</a> : ""}
             <span class="muted" safe>{t("dashboard.common.page", page, pages)}</span>
-            {page < pages ? <a href={`${base}?page=${page + 1}`} safe>{t("dashboard.common.next")}</a> : ""}
+            {page < pages ? <a href={href(page + 1)} safe>{t("dashboard.common.next")}</a> : ""}
         </div>
     );
 }

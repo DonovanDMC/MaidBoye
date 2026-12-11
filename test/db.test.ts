@@ -23,7 +23,7 @@ const { ApplicationCommandOptionTypes } = await import("oceanic.js");
 const { addCoins, claim, formatCoins, getBalance, getCoinLeaderboard, getCurrency, getEconomyLog, transfer, voterBadges } = await import("../src/util/Economy.ts");
 const { Economy } = await import("../src/util/Constants.ts");
 const { deleteUserData } = await import("../src/util/DataDeletion.ts");
-const { addItem, getInventory, openCrate, removeItem } = await import("../src/util/Items.ts");
+const { addItem, getInventory, getInventoryLog, openCrate, removeItem } = await import("../src/util/Items.ts");
 const { useItem } = await import("../src/util/ItemUses.ts");
 const { settle } = await import("../src/util/Games.ts");
 const { MessageCommands } = await import("../src/util/MessageCommands.ts");
@@ -357,11 +357,13 @@ describe.skipIf(!enabled)("database", () => {
             expect(inventory.reduce((sum, entry) => sum + entry.amount, 0)).toBe(3);
         });
 
-        test("items can't go below zero", async () => {
-            expect(await addItem(user(13), "cookie", 2)).toBe(2);
-            expect(await removeItem(user(13), "cookie", 3)).toBe(false);
-            expect(await removeItem(user(13), "cookie", 2)).toBe(true);
+        test("items can't go below zero, and every change is logged", async () => {
+            expect(await addItem(user(13), "cookie", 2, "test")).toBe(2);
+            expect(await removeItem(user(13), "cookie", 3, "test")).toBe(false);
+            expect(await removeItem(user(13), "cookie", 1, "test")).toBe(true);
+            expect(await removeItem(user(13), "cookie", 1, "test")).toBe(true);
             expect(await getInventory(user(13))).toEqual([]);
+            expect((await getInventoryLog(user(13), 1, 10)).values.map(entry => [entry.amount, entry.total])).toEqual([[-1, 0], [-1, 1], [2, 2]]);
         });
 
         test("cosmetics are bought once, and only what they own can be worn", async () => {
@@ -385,14 +387,15 @@ describe.skipIf(!enabled)("database", () => {
         });
 
         test("using items keeps, uses up, or gives them away", async () => {
-            await addItem(user(21), "spray-bottle");
-            await addItem(user(21), "cookie");
-            await addItem(user(21), "jockstrap");
+            await addItem(user(21), "spray-bottle", 1, "test");
+            await addItem(user(21), "cookie", 1, "test");
+            await addItem(user(21), "jockstrap", 1, "test");
             expect(await useItem(user(21), "spray-bottle", user(22))).toBe(true);
             expect(await useItem(user(21), "cookie", user(22))).toBe(true);
             expect(await useItem(user(21), "jockstrap", user(22))).toBe(true);
             expect(await getInventory(user(21))).toEqual([{ item: "spray-bottle", amount: 1 }]);
             expect(await getInventory(user(22))).toEqual([{ item: "jockstrap", amount: 1 }]);
+            expect((await getInventoryLog(user(22), 1, 10)).values[0]).toMatchObject({ item: "jockstrap", amount: 1, reason: `gift:${user(21)}` });
             expect(await useItem(user(21), "cookie", user(22))).toBe(false);
         });
 

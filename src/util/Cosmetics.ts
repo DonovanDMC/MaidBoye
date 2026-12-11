@@ -3,6 +3,7 @@ import { t } from "../i18n/index.ts";
 
 import { emojis } from "./Constants.ts";
 import { addCoins, ensureUser } from "./Economy.ts";
+import { logItem } from "./Items.ts";
 
 // colors are gradient stops, one color is a solid fill
 export const Accents = {
@@ -75,6 +76,7 @@ export async function buyCosmetic(user: string, id: CosmeticID): Promise<number 
         // taken first, so buying it twice at once can't charge twice
         const [added] = await DB<Array<{ item: string }>>`INSERT INTO inventory ${DB({ user_id: user, item: id, amount: 1 })} ON CONFLICT DO NOTHING RETURNING item`;
         if (added === undefined) return "owned";
+        await logItem(user, id, 1, 1, `shop:${id}`);
         const balance = await addCoins(user, -cosmeticPrice(id), `shop:${id}`);
         // undoes the insert
         if (balance === null) throw poor;

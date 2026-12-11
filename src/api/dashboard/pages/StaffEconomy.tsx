@@ -4,7 +4,7 @@ import { BotLists, isVoteList } from "../../../util/BotLists.ts";
 import { cosmeticName, isCosmetic } from "../../../util/Cosmetics.ts";
 import { Places, type PlaceID } from "../../../util/Earning.ts";
 import { type Claim, getBalance, getEconomyLog, getEconomySummary, nextClaim } from "../../../util/Economy.ts";
-import { getInventory, isAnyItem, isNSFWItem } from "../../../util/Items.ts";
+import { type CrateID, Crates, getInventory, getInventoryLog, isAnyItem, isNSFWItem } from "../../../util/Items.ts";
 import { avatarURL, e, Icon, Page, Pager } from "../Layout.tsx";
 
 import type MaidBoye from "../../../Client.ts";
@@ -35,7 +35,12 @@ function Reason({ client, reason }: { client: MaidBoye; reason: string }): JSX.E
         case "shop": return <span safe>{t(`${r}.shop`, extra === undefined ? itemLabel(arg) : `${itemLabel(arg)} x${extra}`)}</span>;
         case "achievement": return <span safe>{t(`${r}.achievement`, arg in Achievements ? achievementName(arg as AchievementID) : arg)}</span>;
         case "vote": return <span safe>{t(`${r}.vote`, isVoteList(arg) ? BotLists[arg].name : arg, extra)}</span>;
-        case "give": case "gift": case "dev": {
+        // only in the inventory log
+        case "open": case "boost": return <span safe>{t(`${r}.${kind}`)}</span>;
+        case "crate": return <span safe>{t(`${r}.crate`, arg in Crates ? t(`items.${arg as CrateID}.name`) : arg)}</span>;
+        case "purchase": case "refund": return <span safe>{t(`${r}.${kind}`, arg)}</span>;
+        case "give": case "gift": case "dev": case "use": {
+            if (kind === "use" && arg === "") return <span safe>{t(`${r}.used`)}</span>;
             if (!/^\d{15,21}$/.test(arg)) break;
             return (
                 <span>
@@ -104,12 +109,14 @@ export function EconomyLookup({ value = "" }: { value?: string }): JSX.Element {
     );
 }
 
-export async function StaffEconomyPage({ client, session, user, page, perPage, nsfw }: { client: MaidBoye; nsfw: boolean; page: number; perPage: number; session: Session; user: string }): Promise<string> {
-    const [balance, summary, log, inventory, unlocked] = await Promise.all([getBalance(user), getEconomySummary(user), getEconomyLog(user, page, perPage), getInventory(user), getUnlocked(user)]);
+export async function StaffEconomyPage({ client, session, user, page, itemPage, perPage, nsfw }: { client: MaidBoye; itemPage: number; nsfw: boolean; page: number; perPage: number; session: Session; user: string }): Promise<string> {
+    const [balance, summary, log, itemLog, inventory, unlocked] = await Promise.all([getBalance(user), getEconomySummary(user), getEconomyLog(user, page, perPage), getInventoryLog(user, itemPage, perPage), getInventory(user), getUnlocked(user)]);
     // the same as their profile, left out unless the staff member has asked to see them
     const items = nsfw ? inventory : inventory.filter(entry => !isNSFWItem(entry.item));
     const achievements = [...unlocked].filter(([id]) => nsfw || !isNSFWAchievement(id)).sort((a, b) => b[1].getTime() - a[1].getTime());
-    const pages = Math.max(1, Math.ceil(log.total / perPage));
+    const pages = Math.max(1, Math.ceil(log.total / perPage)), itemPages = Math.max(1, Math.ceil(itemLog.total / perPage));
+    // nsfw ones are hidden like in their inventory, the total still counts them
+    const itemEntries = nsfw ? itemLog.values : itemLog.values.filter(entry => !isAnyItem(entry.item) || !isNSFWItem(entry.item));
     const tag = client.users.get(user)?.tag ?? user;
     const s = "dashboard.staff.economy";
     return Page({
@@ -219,7 +226,32 @@ export async function StaffEconomyPage({ client, session, user, page, perPage, n
                                 ))}
                             </table>
                         )}
-                <Pager base={`/dashboard/staff/economy/${user}`} page={Math.min(page, pages)} pages={pages} />
+                <Pager base={`/dashboard/staff/economy/${user}`} page={Math.min(page, pages)} pages={pages} keep={{ items: itemPage }} />
+
+                <h2 safe>{t(`${s}.itemHistory`, number(itemLog.total))}</h2>
+                {itemEntries.length === 0
+                    ? <p class="muted" safe>{t(`${s}.noItemHistory`)}</p>
+                    : (
+                            <table class="panel">
+                                <tr>
+                                    <th safe>{t("dashboard.common.date")}</th>
+                                    <th safe>{t(`${s}.item`)}</th>
+                                    <th safe>{t(`${s}.amount`)}</th>
+                                    <th safe>{t(`${s}.amountAfter`)}</th>
+                                    <th safe>{t(`${s}.reason`)}</th>
+                                </tr>
+                                {itemEntries.map(entry => (
+                                    <tr>
+                                        <td class="muted" safe>{date(entry.createdAt)}</td>
+                                        <td safe>{itemLabel(entry.item)}</td>
+                                        <td safe>{signed(entry.amount)}</td>
+                                        <td safe>{number(entry.total)}</td>
+                                        <td><Reason client={client} reason={entry.reason} /></td>
+                                    </tr>
+                                ))}
+                            </table>
+                        )}
+                <Pager base={`/dashboard/staff/economy/${user}`} page={Math.min(itemPage, itemPages)} pages={itemPages} param="items" keep={{ page }} />
             </>
         ),
     });

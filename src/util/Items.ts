@@ -118,20 +118,40 @@ export function rollItem(odds: Record<Rarity, number> = NORMAL, random = Math.ra
     return choices[Math.floor(random() * choices.length)]!;
 }
 
-export async function addItem(user: string, item: AnyItemID, amount = 1): Promise<number> {
-    await DB`INSERT INTO users ${DB({ id: user, preferences: String(DefaultPreferencesBits) })} ON CONFLICT DO NOTHING`;
-    const [{ total }] = await DB<[{ total: number }]>`INSERT INTO inventory ${DB({ user_id: user, item, amount })}
-        ON CONFLICT (user_id, item) DO UPDATE SET amount = inventory.amount + EXCLUDED.amount RETURNING amount AS total`;
-    return total;
+/** Saves a change to their inventory, for tracking down anything odd. The reason is like economy_log's */
+export async function logItem(user: string, item: string, amount: number, total: number, reason: string): Promise<void> {
+    await DB`INSERT INTO inventory_log ${DB({ user_id: user, item, amount, total, reason })}`;
+}
+
+export interface InventoryEntry { amount: number; createdAt: Date; item: string; reason: string; total: number }
+export async function getInventoryLog(user: string, page: number, perPage: number): Promise<{ total: number; values: Array<InventoryEntry> }> {
+    const [values, [{ total }]] = await Promise.all([
+        DB<Array<InventoryEntry>>`SELECT item, amount, total, reason, created_at AS "createdAt" FROM inventory_log WHERE user_id = ${user} ORDER BY seq DESC LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
+        DB<[{ total: number }]>`SELECT COUNT(*)::INT AS total FROM inventory_log WHERE user_id = ${user}`,
+    ]);
+    return { values, total };
+}
+
+export async function addItem(user: string, item: AnyItemID, amount: number, reason: string): Promise<number> {
+    return DB.begin<number>(async () => {
+        await DB`INSERT INTO users ${DB({ id: user, preferences: String(DefaultPreferencesBits) })} ON CONFLICT DO NOTHING`;
+        const [{ total }] = await DB<[{ total: number }]>`INSERT INTO inventory ${DB({ user_id: user, item, amount })}
+            ON CONFLICT (user_id, item) DO UPDATE SET amount = inventory.amount + EXCLUDED.amount RETURNING amount AS total`;
+        await logItem(user, item, amount, total, reason);
+        return total;
+    });
 }
 
 /** Take items away, false if they don't have that many */
-export async function removeItem(user: string, item: AnyItemID, amount = 1): Promise<boolean> {
-    // all of them deletes the row, amounts can't be zero
-    const [taken] = await DB<Array<{ amount: number }>>`DELETE FROM inventory WHERE user_id = ${user} AND item = ${item} AND amount = ${amount} RETURNING amount`;
-    if (taken !== undefined) return true;
-    const [left] = await DB<Array<{ amount: number }>>`UPDATE inventory SET amount = amount - ${amount} WHERE user_id = ${user} AND item = ${item} AND amount > ${amount} RETURNING amount`;
-    return left !== undefined;
+export async function removeItem(user: string, item: AnyItemID, amount: number, reason: string): Promise<boolean> {
+    return DB.begin<boolean>(async () => {
+        // all of them deletes the row, amounts can't be zero
+        const [taken] = await DB<Array<{ amount: number }>>`DELETE FROM inventory WHERE user_id = ${user} AND item = ${item} AND amount = ${amount} RETURNING amount`;
+        const [left]: Array<{ amount: number } | undefined> = taken === undefined ? await DB<Array<{ amount: number }>>`UPDATE inventory SET amount = amount - ${amount} WHERE user_id = ${user} AND item = ${item} AND amount > ${amount} RETURNING amount` : [{ amount: 0 }];
+        if (left === undefined) return false;
+        await logItem(user, item, -amount, left.amount, reason);
+        return true;
+    });
 }
 
 /** What they have, rarest first, then crates and boosters. Items that no longer exist are left out */
@@ -146,9 +166,9 @@ export async function getInventory(user: string): Promise<Array<{ amount: number
 /** Open crates, giving what came out of them */
 export async function openCrate(user: string, crate: CrateID, amount = 1): Promise<Array<ItemID> | null> {
     return DB.begin<Array<ItemID> | null>(async () => {
-        if (!await removeItem(user, crate, amount)) return null;
+        if (!await removeItem(user, crate, amount, "open")) return null;
         const found = Array.from({ length: Crates[crate].rolls * amount }, () => rollItem(Crates[crate].odds, Math.random, Crates[crate].nsfw));
-        for (const item of found) await addItem(user, item);
+        for (const item of found) await addItem(user, item, 1, `crate:${crate}`);
         return found;
     });
 }

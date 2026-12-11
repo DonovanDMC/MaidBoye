@@ -63,7 +63,7 @@ function errorPage(session: Session | null, status: number, text: string): Respo
 const channelOf = async (webhook: string | null): Promise<string | null> => (webhook === null ? null : (await Webhook.get(webhook))?.channelID ?? null);
 const done = (to: string): Response => new Response(null, { status: 303, headers: { Location: to } });
 const field = (form: URLSearchParams | null, name: string): string | null => form?.get(name) ?? null;
-const page = (req: Request): number => Math.max(1, Math.floor(Number(new URL(req.url).searchParams.get("page") ?? 1)) || 1);
+const page = (req: Request, param = "page"): number => Math.max(1, Math.floor(Number(new URL(req.url).searchParams.get(param) ?? 1)) || 1);
 
 export default function dashboard(router: Router, client: MaidBoye): void {
     // every change is in the server's audit log, the same as one made with a command
@@ -134,7 +134,7 @@ export default function dashboard(router: Router, client: MaidBoye): void {
         if (!isStaff(req.session)) return errorPage(req.session, 404, t("dashboard.error.missing"));
         if (!/^\d{15,21}$/.test(req.params.user)) return errorPage(req.session, 404, t("dashboard.error.missing"));
         const { dashboardNSFW: nsfw } = (await UserConfig.get(req.session.user.id)).preferences;
-        return html(await StaffEconomyPage({ client, session: req.session, user: req.params.user, page: page(req), perPage: PER_PAGE, nsfw }));
+        return html(await StaffEconomyPage({ client, session: req.session, user: req.params.user, page: page(req), itemPage: page(req, "items"), perPage: PER_PAGE, nsfw }));
     });
 
     router.new("/dashboard/guilds/:guild", "GET").use(dashboardAuth).handle(req => done(`/dashboard/guilds/${encodeURIComponent(req.params.guild)}/settings`));

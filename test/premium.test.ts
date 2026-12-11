@@ -97,14 +97,14 @@ describe.skipIf(!enabled)("premium", () => {
         await handle({ ...booster, consumed: true }, true);
         expect(await amount(OTHER, "coin-booster")).toBe(0);
         // a second refund event doesn't take another
-        await addItem(OTHER, "coin-booster");
+        await addItem(OTHER, "coin-booster", 1, "test");
         await handle({ ...booster, consumed: true }, true);
         expect(await amount(OTHER, "coin-booster")).toBe(1);
     });
 
     test("boosters last a day, and using another adds a day", async () => {
         expect(await premium.useBooster(USER, "xp-booster")).toBeNull();
-        await addItem(USER, "xp-booster", 2);
+        await addItem(USER, "xp-booster", 2, "test");
         const first = (await premium.useBooster(USER, "xp-booster"))!.getTime();
         expect(Math.abs(first - (Date.now() + 24 * HOUR))).toBeLessThan(5000);
         const second = (await premium.useBooster(USER, "xp-booster"))!.getTime();
@@ -118,7 +118,7 @@ describe.skipIf(!enabled)("premium", () => {
         await DB`DELETE FROM boosts WHERE user_id = ${OTHER}`;
         expect(await premium.coinMultiplier(OTHER)).toBe(1);
         expect(await premium.xpMultiplier(OTHER, GUILD)).toBe(1);
-        await addItem(OTHER, "coin-booster");
+        await addItem(OTHER, "coin-booster", 1, "test");
         await premium.useBooster(OTHER, "coin-booster");
         expect(await premium.coinMultiplier(OTHER)).toBe(2);
 
