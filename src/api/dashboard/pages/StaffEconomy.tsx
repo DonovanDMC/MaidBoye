@@ -34,7 +34,7 @@ function Reason({ client, reason }: { client: MaidBoye; reason: string }): JSX.E
         case "game": return <span safe>{extra === "win" ? t(`${r}.gameWin`, gameLabel(arg)) : t(`${r}.game`, gameLabel(arg))}</span>;
         case "shop": return <span safe>{t(`${r}.shop`, extra === undefined ? itemLabel(arg) : `${itemLabel(arg)} x${extra}`)}</span>;
         case "achievement": return <span safe>{t(`${r}.achievement`, arg in Achievements ? achievementName(arg as AchievementID) : arg)}</span>;
-        case "vote": return <span safe>{t(`${r}.vote`, isVoteList(arg) ? BotLists[arg].name : arg)}</span>;
+        case "vote": return <span safe>{t(`${r}.vote`, isVoteList(arg) ? BotLists[arg].name : arg, extra)}</span>;
         case "give": case "gift": case "dev": {
             if (!/^\d{15,21}$/.test(arg)) break;
             return (

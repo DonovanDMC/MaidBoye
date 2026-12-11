@@ -77,7 +77,8 @@ export async function claim(user: string, type: Claim, chores = (): number => Ra
 /** Coins and vote crates for a vote, by its weight */
 export async function rewardVote(vote: Vote): Promise<{ coins: number; crates: number }> {
     const coins = Rates.vote * vote.weight;
-    await addCoins(vote.userID, coins, `vote:${vote.list}`);
+    // the weight is only kept when the list counted it extra
+    await addCoins(vote.userID, coins, vote.weight === 1 ? `vote:${vote.list}` : `vote:${vote.list}:${vote.weight}`);
     await addItem(vote.userID, "vote-crate", vote.weight);
     return { coins, crates: vote.weight };
 }

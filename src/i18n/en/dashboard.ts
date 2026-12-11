@@ -123,7 +123,7 @@ export default {
                 gift: "Got coins from",
                 shop: (item: string): string => `Bought ${item}`,
                 achievement: (name: string): string => `Achievement: ${name}`,
-                vote: (list: string): string => `Voted on ${list}`,
+                vote: (list: string, weight: string | undefined): string => `Voted on ${list}${weight === undefined ? "" : ` (counted ${weight}x)`}`,
                 dev: "Changed by staff",
             },
             games: { coinflip: "Coin Flip", slots: "Slots", russianroulette: "Russian Roulette" },
