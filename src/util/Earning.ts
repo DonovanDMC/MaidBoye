@@ -1,5 +1,6 @@
 import { addCoins, getBalance } from "./Economy.ts";
 import { addItem, type ItemID, rollItem } from "./Items.ts";
+import { coinMultiplier } from "./Premium.ts";
 
 // coins are the range found there
 export const Places = {
@@ -70,8 +71,9 @@ export function rollPerform(random = Math.random): { coins: number; item: ItemID
     return { coins: between(Earnings.perform.coins, random), item: random() < Earnings.perform.item ? rollItem(undefined, random, true) : null };
 }
 
-/** Gives them what they earned, and their balance after */
-export async function payOut(user: string, coins: number, item: ItemID | null, reason: string): Promise<number> {
+/** Gives them what they earned with their boosts, the coins after boosting, and their balance after */
+export async function payOut(user: string, rolled: number, item: ItemID | null, reason: string): Promise<{ balance: number; coins: number; multiplier: number }> {
     if (item !== null) await addItem(user, item);
-    return coins === 0 ? getBalance(user) : (await addCoins(user, coins, reason))!;
+    const multiplier = rolled === 0 ? 1 : await coinMultiplier(user), coins = Math.round(rolled * multiplier);
+    return { coins, multiplier, balance: coins === 0 ? await getBalance(user) : (await addCoins(user, coins, reason))! };
 }

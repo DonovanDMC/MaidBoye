@@ -25,6 +25,7 @@ import { Handlers } from "../util/interactions/Handlers.ts";
 import { runLeveling } from "../util/Leveling.ts";
 import { debug, getLogger } from "../util/Logger.ts";
 import { interactionChannelName, interactionGuildName, PermissionsByName } from "../util/Names.ts";
+import { cooldownFor } from "../util/Premium.ts";
 import { commandAction, isAudited, recordAudit } from "../util/StaffAudit.ts";
 import State from "../util/State.ts";
 import { track } from "../util/Stats.ts";
@@ -99,7 +100,7 @@ async function checkPermissions(client: MaidBoye, cmd: AnyCommand, interaction: 
 async function checkCooldown(cmd: AnyCommand, interaction: CommandInteraction): Promise<boolean> {
     if (cmd.cooldown === 0 || Config.developers.includes(interaction.user.id)) return true;
     const key = `cooldown:${interaction.data.type}:${cmd.name}:${interaction.user.id}`;
-    if (await Redis.set(key, "", "PX", String(cmd.cooldown), "NX") !== null) return true;
+    if (await Redis.set(key, "", "PX", String(cooldownFor(interaction.user.id, cmd.cooldown)), "NX") !== null) return true;
     const left = await Redis.pttl(key);
     await interaction.reply(ephemeral(t("common.checks.cooldown", `<t:${Math.ceil((Date.now() + Math.max(left, 0)) / 1000)}:R>`)));
     return false;

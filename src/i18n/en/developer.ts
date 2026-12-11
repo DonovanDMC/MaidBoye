@@ -13,6 +13,11 @@ export default {
         notEnoughItems: (user: string, item: string): string => `${user} doesn't have that many ${item}.`,
         chat: (disabled: boolean, changed: boolean): string => `Chat is ${changed ? "now " : ""}${disabled ? "off everywhere, mentions only get the fixed replies" : "on, servers and users can still turn it off"}.`,
         cooldowns: (user: string, count: number): string => `Cleared ${count} ${count === 1 ? "cooldown" : "cooldowns"} for ${user}.`,
+        premiumCreated: (kind: string, owner: string, id: string): string => `Made a test ${kind} entitlement for ${owner}: \`${id}\`. Remove it with \`premium remove ${owner}\`.`,
+        premiumRemoved: (owner: string, count: number): string => (count === 0 ? `${owner} has no test entitlements.` : `Removed ${count} test ${count === 1 ? "entitlement" : "entitlements"} from ${owner}.`),
+        premiumNoSKU: (kind: string): string => `There's no ${kind} SKU set.`,
+        premiumTestMode: "Discord doesn't allow test entitlements for boosters. Turn on **Application Test Mode** (User Settings → Advanced, with this app's ID) and buy them from the store page or `/premium info`. Nothing is charged.",
+        premiumFailed: (error: string): string => `Discord refused that: ${error}`,
     },
     eval: {
         attached: "see attached file",

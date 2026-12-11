@@ -1,6 +1,6 @@
 // coins come in already formatted, with the coin emoji
 export default {
-    rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary", crates: "Crates" },
+    rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary", crates: "Crates", boosters: "Boosters" },
     found: (item: string): string => `Oh, and I found ${item} while cleaning! I saved it for you~`,
     inventory: {
         description: "See someone's items",
@@ -106,6 +106,7 @@ export default {
         options: {
             use: { description: "Use one of your items", options: { item: "Which item" } },
             open: { description: "Open your crates", options: { crate: "Which crate to open", amount: "How many to open (default: 1)" } },
+            boost: { description: "Use one of your boosters", options: { booster: "Which booster to use" } },
         },
         notOwned: "S-sorry, you don't have that..",
         pick: (item: string): string => `Who do you want to use ${item} on?`,
@@ -116,6 +117,8 @@ export default {
         notEnough: (crate: string, have: number): string => `U-um, you only have **${have}** ${crate}..`,
         openTitle: "Opening Crates..",
         opened: (items: string): string => `Y-yay! Here's what was inside:\n${items}`,
+        noBooster: (booster: string): string => `U-um, you don't have a ${booster}.. you can get them with \`/premium\`.`,
+        boosted: (booster: string, ends: string): string => `${booster} is on! It ends ${ends}, go earn lots~`,
     },
     game: {
         description: "Bet your coins on a game",

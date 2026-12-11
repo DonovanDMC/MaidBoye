@@ -5,7 +5,7 @@ import Command from "../../../util/cmd/Command.ts";
 import { Icons } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { isNSFW } from "../../../util/Images.ts";
-import { getInventory, isCrate, isNSFWItem, itemName, Items } from "../../../util/Items.ts";
+import { getInventory, isBooster, isCrate, isNSFWItem, itemName, Items } from "../../../util/Items.ts";
 
 export default new Command(import.meta.url, "inventory")
     .addOption(new Command.Option(ApplicationCommandOptionTypes.USER, "user"))
@@ -21,10 +21,10 @@ export default new Command(import.meta.url, "inventory")
         const nsfw = isNSFW(interaction.channel);
         const inventory = all.filter(({ item }) => nsfw || !isNSFWItem(item));
         const hidden = all.length - inventory.length;
-        // grouped under their rarity, crates last
+        // grouped under their rarity, crates and boosters last
         const groups = new Map<string, Array<string>>();
         for (const { item, amount } of inventory) {
-            const group = isCrate(item) ? t("commands.rarities.crates") : t(`commands.rarities.${Items[item].rarity}`);
+            const group = isBooster(item) ? t("commands.rarities.boosters") : (isCrate(item) ? t("commands.rarities.crates") : t(`commands.rarities.${Items[item].rarity}`));
             groups.set(group, [...groups.get(group) ?? [], itemName(item, amount)]);
         }
         const total = inventory.reduce((sum, { amount }) => sum + amount, 0);

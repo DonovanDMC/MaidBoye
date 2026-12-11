@@ -61,16 +61,25 @@ export const Crates = {
     "lewd-crate": { emoji: "ItemLewdCrate", price: 750, rolls: 2, odds: NORMAL, nsfw: true },
 } satisfies Record<string, { emoji: string; nsfw: boolean; odds: Record<Rarity, number>; price: number | null; rolls: number }>;
 export type CrateID = keyof typeof Crates;
-export type AnyItemID = ItemID | CrateID;
+
+// bought from discord's store, see util/Premium.ts. they're never sold, found or rolled
+export const Boosters = {
+    "coin-booster": { emoji: "🪙", price: null, kind: "coins" },
+    "xp-booster": { emoji: "✨", price: null, kind: "xp" },
+} satisfies Record<string, { emoji: string; kind: "coins" | "xp"; price: null }>;
+export type BoosterID = keyof typeof Boosters;
+export type AnyItemID = ItemID | CrateID | BoosterID;
 
 // chance of finding something when claiming, and of it being lewd when it's somewhere nsfw
 export const FindChance = { daily: 0.1, chores: 0.05, nsfw: 0.5 };
 
 export const isItem = (id: string): id is ItemID => id in Items;
 export const isCrate = (id: string): id is CrateID => id in Crates;
-const info = (id: AnyItemID): { emoji: string; price: number | null } => (isCrate(id) ? Crates[id] : Items[id]);
+export const isBooster = (id: string): id is BoosterID => id in Boosters;
+export const isAnyItem = (id: string): id is AnyItemID => isItem(id) || isCrate(id) || isBooster(id);
+const info = (id: AnyItemID): { emoji: string; price: number | null } => (isCrate(id) ? Crates[id] : (isBooster(id) ? Boosters[id] : Items[id]));
 
-// the emoji names in the table are swapped for mentions at startup, so they're looked up when used
+// the emoji names in the table are swapped for mentions at startup, so they're looked up when used. ones not there are used as they are
 export function itemEmoji(id: AnyItemID): string {
     const name = info(id).emoji;
     return (emojis.items as Record<string, string>)[name] ?? name;
@@ -86,10 +95,11 @@ export function itemPrice(id: AnyItemID): number | null {
 
 /** Who drew it, for art that isn't ours (see src/assets/items/CREDITS.md) */
 export function itemArtist(id: AnyItemID): string | null {
-    return isCrate(id) ? null : (Items[id] as { art?: string }).art ?? null;
+    return isItem(id) ? (Items[id] as { art?: string }).art ?? null : null;
 }
 
 export function isNSFWItem(id: AnyItemID): boolean {
+    if (isBooster(id)) return false;
     return isCrate(id) ? Crates[id].nsfw : "nsfw" in Items[id];
 }
 
@@ -124,12 +134,12 @@ export async function removeItem(user: string, item: AnyItemID, amount = 1): Pro
     return left !== undefined;
 }
 
-/** What they have, rarest first. Items that no longer exist are left out */
+/** What they have, rarest first, then crates and boosters. Items that no longer exist are left out */
 export async function getInventory(user: string): Promise<Array<{ amount: number; item: AnyItemID }>> {
     const rows = await DB<Array<{ amount: number; item: string }>>`SELECT item, amount FROM inventory WHERE user_id = ${user}`;
-    const order = (id: AnyItemID): number => (isCrate(id) ? -1 : Rarities.indexOf(Items[id].rarity));
+    const order = (id: AnyItemID): number => (isBooster(id) ? -2 : (isCrate(id) ? -1 : Rarities.indexOf(Items[id].rarity)));
     return rows
-        .filter((row): row is { amount: number; item: AnyItemID } => isItem(row.item) || isCrate(row.item))
+        .filter((row): row is { amount: number; item: AnyItemID } => isAnyItem(row.item))
         .toSorted((a, b) => order(b.item) - order(a.item) || a.item.localeCompare(b.item));
 }
 

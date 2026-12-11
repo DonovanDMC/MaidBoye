@@ -39,4 +39,6 @@ export default {
     "crate": { name: "Crate", description: "Has 2 random things inside" },
     "vote-crate": { name: "Vote Crate", description: "A thank you for voting. Has 3 random things inside, with better odds" },
     "lewd-crate": { name: "Lewd Crate", description: "Has 2 random lewd things inside. D-don't open it in front of me.." },
+    "coin-booster": { name: "Coin Booster", description: "Doubles the coins you earn for a day. Use it with /item boost" },
+    "xp-booster": { name: "XP Booster", description: "Doubles the XP you earn for a day. Use it with /item boost" },
 };

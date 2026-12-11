@@ -4,7 +4,7 @@ import { BotLists, isVoteList } from "../../../util/BotLists.ts";
 import { cosmeticName, isCosmetic } from "../../../util/Cosmetics.ts";
 import { Places, type PlaceID } from "../../../util/Earning.ts";
 import { type Claim, getBalance, getEconomyLog, getEconomySummary, nextClaim } from "../../../util/Economy.ts";
-import { getInventory, isCrate, isItem, isNSFWItem } from "../../../util/Items.ts";
+import { getInventory, isAnyItem, isNSFWItem } from "../../../util/Items.ts";
 import { avatarURL, e, Icon, Page, Pager } from "../Layout.tsx";
 
 import type MaidBoye from "../../../Client.ts";
@@ -21,7 +21,7 @@ export function User({ client, id }: { client: MaidBoye; id: string }): JSX.Elem
     return <a href={`/dashboard/staff/economy/${id}`} safe>{tag === undefined ? id : `${tag} (${id})`}</a>;
 }
 
-const itemLabel = (id: string): string => (isItem(id) || isCrate(id) ? t(`items.${id}.name`) : (isCosmetic(id) ? cosmeticName(id) : id));
+const itemLabel = (id: string): string => (isAnyItem(id) ? t(`items.${id}.name`) : (isCosmetic(id) ? cosmeticName(id) : id));
 const gameLabel = (id: string): string => (GAMES.includes(id as typeof GAMES[number]) ? t(`dashboard.staff.economy.games.${id as typeof GAMES[number]}`) : id);
 
 /** What the reason saved with each change means, see the addCoins calls */

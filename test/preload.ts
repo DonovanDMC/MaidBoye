@@ -9,6 +9,9 @@ const defaults: Record<string, string> = {
     MAIDBOYE_ENCRYPTION_KEY: "test-key",
     MAIDBOYE_ENCRYPTION_SALT: "test-salt",
     MAIDBOYE_DEBUG_LOGGING: "false",
+    MAIDBOYE_PREMIUM_USER_SKU: "900000000000000001",
+    MAIDBOYE_PREMIUM_COIN_BOOSTER_SKU: "900000000000000003",
+    MAIDBOYE_PREMIUM_XP_BOOSTER_SKU: "900000000000000004",
 };
 for (const [key, value] of Object.entries(defaults)) process.env[key] = value;
 

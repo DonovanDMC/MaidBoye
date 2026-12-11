@@ -64,6 +64,12 @@ const Config = new ConfigBuilder("MAIDBOYE")
         // flagged chat replies
         .config("chat", { revive: webhook, default: null }))
 
+    // discord store skus, each part of premium is off until its sku is set
+    .subconfig("premium", premium => premium
+        .config("userSKU", { default: null })
+        .config("coinBoosterSKU", { default: null })
+        .config("xpBoosterSKU", { default: null }))
+
     .subconfig("votes", votes => votes
         .config("topgg", { default: null })
         .config("discordBotList", { default: null })

@@ -9,6 +9,7 @@ import { t } from "../i18n/index.ts";
 import { Economy as Rates, emojis } from "./Constants.ts";
 import { addItem, FindChance, itemName, rollItem } from "./Items.ts";
 import { discordTime } from "./Moderation.ts";
+import { coinMultiplier, isPremiumUser, Perks } from "./Premium.ts";
 
 export type Claim = "daily" | "weekly" | "chores";
 const COOLDOWNS: Record<Claim, number> = { daily: 86_400_000, weekly: 604_800_000, chores: 3_600_000 };
@@ -47,7 +48,7 @@ export async function transfer(from: string, to: string, amount: number): Promis
     });
 }
 
-export type ClaimResult = { amount: number; balance: number; ok: true; streak: number } | { next: Date; ok: false };
+export type ClaimResult = { amount: number; balance: number; multiplier: number; ok: true; streak: number } | { next: Date; ok: false };
 
 /** Daily, weekly or chores. The amount is worked out from the streak for daily */
 export async function claim(user: string, type: Claim, chores = (): number => Rates.chores.min + Math.floor(Math.random() * (Rates.chores.max - Rates.chores.min + 1))): Promise<ClaimResult> {
@@ -58,15 +59,18 @@ export async function claim(user: string, type: Claim, chores = (): number => Ra
         if (last !== null && now - last < COOLDOWNS[type]) return { ok: false, next: new Date(last + COOLDOWNS[type]) };
         let streak = 0, amount: number;
         if (type === "daily") {
-            streak = last !== null && now - last < COOLDOWNS.daily + STREAK_GRACE ? row!.streak + 1 : 1;
+            const grace = STREAK_GRACE * (isPremiumUser(user) ? Perks.userStreakGrace : 1);
+            streak = last !== null && now - last < COOLDOWNS.daily + grace ? row!.streak + 1 : 1;
             amount = Rates.daily + Math.min(streak - 1, Rates.dailyStreakMax) * Rates.dailyStreak;
             await DB`UPDATE users SET daily_at = CURRENT_TIMESTAMP(3), daily_streak = ${streak} WHERE id = ${user}`;
         } else {
             amount = type === "weekly" ? Rates.weekly : chores();
             await DB`UPDATE users SET ${DB(`${type}_at`)} = CURRENT_TIMESTAMP(3) WHERE id = ${user}`;
         }
+        const multiplier = await coinMultiplier(user);
+        amount = Math.round(amount * multiplier);
         const balance = (await addCoins(user, amount, type))!;
-        return { ok: true, amount, balance, streak };
+        return { ok: true, amount, balance, multiplier, streak };
     });
 }
 
@@ -155,6 +159,9 @@ export function formatCoins(amount: number, currency: Currency): string {
     return `${currency.emoji} **${amount.toLocaleString()}** ${currency.name}`;
 }
 
+/** Under what was earned, when boosts changed it */
+export const boostedNote = (multiplier: number): string => t("common.premium.boosted", Number(multiplier.toFixed(2)));
+
 /** Claims for them, and gives back what to say. Somewhere nsfw, chores and finds can be lewd */
 export async function runClaim(user: string, type: Claim, currency: Currency, nsfw = false): Promise<string> {
     if (type === "weekly" && !await Vote.isActive(user)) return t("commands.weekly.notVoter");
@@ -171,6 +178,7 @@ export async function runClaim(user: string, type: Claim, currency: Currency, ns
             break;
         }
     }
+    if (result.multiplier !== 1) text += `\n${boostedNote(result.multiplier)}`;
     if (type !== "weekly" && Math.random() < FindChance[type]) {
         const item = rollItem(undefined, Math.random, nsfw && Math.random() < FindChance.nsfw);
         await addItem(user, item);

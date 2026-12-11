@@ -30,6 +30,10 @@ export default {
         "fuck me": "I-I don't even know you.. b-buy me dinner first?",
         "bend over": "N-not in front of everyone ~w~",
     },
+    premium: {
+        // under coins that were boosted
+        boosted: (multiplier: number): string => `-# Boosted **${multiplier}x** by premium~`,
+    },
     chat: {
         // a mention on its own
         help: (settings: string): string => `H-hi, I'm Maid Boye~ Mention me with a message and I'll chat back, or type \`/\` to see all my commands!\n-# Don't want me chatting? Turn it off for yourself or the whole server in ${settings}.`,

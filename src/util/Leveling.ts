@@ -2,16 +2,16 @@ import { type AnyTextableGuildChannel, type CreateMessageOptions, type GuildComm
 
 import GuildConfig from "../db/Models/GuildConfig.ts";
 import UserConfig from "../db/Models/UserConfig.ts";
-import Vote from "../db/Models/Vote.ts";
 import Redis, { scanKeys } from "../db/Redis.ts";
 import { t } from "../i18n/index.ts";
 
 import { checkAchievements, unlockedText } from "./Achievements.ts";
-import { Economy, Leaderboard, Leveling as Rates } from "./Constants.ts";
+import { Leaderboard, Leveling as Rates } from "./Constants.ts";
 import { getCurrency } from "./Economy.ts";
 import { makeEmbed } from "./Embeds.ts";
 import { isNSFW } from "./Images.ts";
 import { debug } from "./Logger.ts";
+import { xpMultiplier } from "./Premium.ts";
 
 export interface LevelInfo {
     leftover: number;
@@ -89,7 +89,7 @@ export async function runLeveling(input: GuildCommandInteraction | Message<AnyTe
     // set only if it isn't, so two at once can't both get through
     if (await Redis.set(`leveling:${user.id}:${input.guildID}:cooldown`, "", "EX", "60", "NX") === null) return;
     const oldLevel = calcLevel(await UserConfig.getXP(user.id, input.guildID)).level;
-    const xp = await UserConfig.addXP(user.id, input.guildID, await Vote.isActive(user.id) ? Economy.voterXP : 1);
+    const xp = await UserConfig.addXP(user.id, input.guildID, await xpMultiplier(user.id, input.guildID));
     const { level } = calcLevel(xp);
     if (level <= oldLevel) return;
     debug("leveling", `${user.tag} (${user.id}, ${input.guildID}) leveled up from ${oldLevel} to ${level}`);

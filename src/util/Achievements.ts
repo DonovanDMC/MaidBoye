@@ -5,7 +5,7 @@ import { t } from "../i18n/index.ts";
 import { getOwnedCosmetics } from "./Cosmetics.ts";
 import { addCoins, type Currency, ensureUser, formatCoins, getCurrency } from "./Economy.ts";
 import { isNSFW } from "./Images.ts";
-import { getInventory, isCrate, isNSFWItem, Items } from "./Items.ts";
+import { getInventory, isItem, isNSFWItem, Items } from "./Items.ts";
 import { calcLevel } from "./Leveling.ts";
 
 import type { CommandInteraction, ComponentInteraction } from "./cmd/Command.ts";
@@ -93,7 +93,7 @@ export async function getProgress(user: string): Promise<Record<AchievementID, n
         getOwnedCosmetics(user),
         Vote.getCount(user),
     ]);
-    const items = inventory.map(({ item }) => item).filter((item): item is keyof typeof Items => !isCrate(item));
+    const items = inventory.map(({ item }) => item).filter((item): item is keyof typeof Items => isItem(item));
     const progress: Progress = {
         level: calcLevel(row?.xp ?? 0).level,
         servers: row?.servers ?? 0,

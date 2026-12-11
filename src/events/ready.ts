@@ -6,6 +6,7 @@ import { getPresence } from "../util/Constants.ts";
 import { startFurryBotStatus } from "../util/FurryBotStatus.ts";
 import { startGuildCleanup } from "../util/GuildCleanup.ts";
 import { getLogger } from "../util/Logger.ts";
+import { syncEntitlements } from "../util/Premium.ts";
 import { track } from "../util/Stats.ts";
 import { ms } from "../util/Time.ts";
 import { startTimedModeration } from "../util/TimedModeration.ts";
@@ -36,6 +37,7 @@ export default defineEvent("ready", async function readyEvent() {
     startAutoPosting(this);
     startFurryBotStatus();
     startBotLists(this);
+    syncEntitlements(this).catch((err: unknown) => { log.error("Failed to sync entitlements:", err); });
     log.info(`Ready as ${this.user.tag} in ${ms(Math.round(performance.now()), { words: true, ms: true, shortMS: true })}`);
     track("READY");
 });
