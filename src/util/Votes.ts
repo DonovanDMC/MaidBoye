@@ -55,7 +55,7 @@ async function thank(client: MaidBoye, vote: Vote, total: number, reward: { coin
         const achievements = unlockedText(unlocked, currency, true);
         await dm.createMessage({
             content: [
-                t("commands.vote.thanks", BotLists[vote.list].name, total, formatCoins(reward.coins, currency), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R")),
+                t("commands.vote.thanks", BotLists[vote.list].name, total, formatCoins(reward.coins, currency), itemName("vote-crate", reward.crates), discordTime(vote.expiresAt, "R"), vote.weight),
                 ...(Economy.milestones.includes(total) ? [t("commands.vote.milestone", milestoneBadge(total), total)] : []),
                 ...(achievements === null ? [] : [achievements]),
                 ...(reminders ? [] : [t("commands.vote.remindersHint")]),

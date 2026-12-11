@@ -161,7 +161,7 @@ export default {
         stacking: "-# Boosts add together, with each other and with voting. Two 1.5x boosts make 2x.",
     },
     "vote": {
-        thanks: (list: string, total: number, coins: string, crate: string, again: string): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you, you must really like me~\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.\n-# You can turn these off with \`/settings\`.`,
+        thanks: (list: string, total: number, coins: string, crate: string, again: string, weight: number): string => `T-thank you for voting for me on **${list}**! That's **${total.toLocaleString()}** ${plural("vote", total)} from you, you must really like me~\nHere's ${coins} and ${crate} as a thank you, and you get double xp and \`/weekly\` until you can vote there again ${again}.${weight === 1 ? "" : `\n-# **${list}** counted this vote as **${weight}x**, so you got ${weight}x the coins and crates!`}\n-# You can turn these off with \`/settings\`.`,
         remindersHint: "-# Want a DM when you can vote again? Turn on **Vote Reminders** in `/settings`.",
         reminder: (lists: string): string => `H-hi, it's me again.. You can vote for me again on ${lists}! I-I missed you~`,
         reminderFooter: "-# You can turn these reminders off in `/settings`.",
