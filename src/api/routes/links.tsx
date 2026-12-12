@@ -19,12 +19,20 @@ const Redirects: Record<string, string> = {
     kofi: Links.donation,
 };
 
-function inviteSource(state: string): string | null {
+// lists that cut the state off before the source, known by the time in the state since each list's is different
+const CutOff: Record<string, string> = {
+    // its links are cut at 255 characters
+    1796774440342: "discordbots.net",
+};
+
+export function inviteSource(state: string): string | null {
+    const text = Buffer.from(state, "base64").toString();
     try {
-        const { s } = JSON.parse(Buffer.from(state, "base64").toString()) as { s?: unknown };
+        const { s } = JSON.parse(text) as { s?: unknown };
         return typeof s === "string" && /^[\w.-]{1,50}$/.test(s) ? s : null;
     } catch {
-        return null;
+        const time = /^\{"d":(\d+)/.exec(text)?.[1];
+        return time === undefined ? null : CutOff[time] ?? null;
     }
 }
 
