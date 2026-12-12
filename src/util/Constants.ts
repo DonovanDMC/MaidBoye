@@ -164,18 +164,12 @@ export const Leaderboard = {
     serverCacheTime: 30,
 };
 
-const presences: Array<[minuteParity: number, second: number, presence: UpdatePresenceOptions]> = [
-    [0, 0, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.femboys") }], status: "online" }],
-    [0, 20, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.you") }], status: "online" }],
-    [0, 40, { activities: [{ type: ActivityTypes.CUSTOM, name: t("common.presences.tail"), state: t("common.presences.tail") }], status: "online" }],
-    [1, 0, { activities: [{ type: ActivityTypes.CUSTOM, name: t("common.presences.blush"), state: t("common.presences.blush") }], status: "online" }],
-    [1, 20, { activities: [{ type: ActivityTypes.GAME, name: t("common.presences.servicing") }], status: "online" }],
-    [1, 40, { activities: [{ type: ActivityTypes.WATCHING, name: t("common.presences.watching") }], status: "online" }],
-];
+// discord doesn't show playing, watching and the others anymore, so only custom ones are used
+const presences: Array<UpdatePresenceOptions> = t("common.presences.rotation").map(text => ({ activities: [{ type: ActivityTypes.CUSTOM, name: text, state: text }], status: "online" }));
 
-export function getPresence(time = new Date()): UpdatePresenceOptions | undefined {
-    const slot = Math.floor(time.getSeconds() / 20) * 20;
-    return presences.find(([parity, second]) => time.getMinutes() % 2 === parity && slot === second)?.[2];
+/** Each one is shown for a minute, going through them in order */
+export function getPresence(time = new Date()): UpdatePresenceOptions {
+    return presences[Math.floor(time.getTime() / 60_000) % presences.length]!;
 }
 
 export { emojis } from "./Emojis.ts";

@@ -1,14 +1,31 @@
 import { plural } from "../../util/Strings.ts";
 
 export default {
-    // the rotating status
+    // the rotating status, one a minute
     presences: {
-        femboys: "with other femboys",
-        you: "with you~",
-        tail: "Lifting my tail >w>",
-        blush: ">w<",
-        servicing: "servicing you~",
-        watching: "you~",
+        starting: "Starting..",
+        rotation: (): Array<string> => [
+            "Playing with other femboys",
+            "Playing with you~",
+            "Lifting my tail >w>",
+            ">w<",
+            "Servicing you~",
+            "Watching you~",
+            "Dusting the shelves~",
+            "Making tea for you~",
+            "Wearing my cutest maid dress",
+            "Waiting for your orders~",
+            "Fluffing the pillows~",
+            "Hiding under the blankets >~<",
+            "Folding the laundry",
+            "Wagging my tail~",
+            "Polishing the silverware",
+            "Baking cookies for you~",
+            "Getting headpats ^w^",
+            "Adjusting my thigh highs",
+            "Taking a cat nap~",
+            "Thinking about you~",
+        ],
     },
     // the web pages
     pages: {

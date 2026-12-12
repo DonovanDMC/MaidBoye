@@ -4,7 +4,8 @@ import Config from "../config/Config.ts";
 
 import { getLogger } from "./Logger.ts";
 
-const activities: Array<BotActivity> = [{ type: ActivityTypes.WATCHING, name: "Visit https://maid.gay" }];
+// a custom status, since discord doesn't show watching anymore
+const activities: Array<BotActivity> = [{ type: ActivityTypes.CUSTOM, name: "Visit https://maid.gay", state: "Visit https://maid.gay" }];
 
 function connect(name: string, token: string, maxShards: number): void {
     const log = getLogger(`FurryBotStatus | ${name}`);

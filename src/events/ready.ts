@@ -21,10 +21,10 @@ export default defineEvent("ready", async function readyEvent() {
     }
     ready = true;
     // registering commands can take a while, so this starts first
-    let lastPresence: ReturnType<typeof getPresence>;
+    let lastPresence: ReturnType<typeof getPresence> | undefined;
     const updatePresence = (): void => {
         const presence = getPresence();
-        if (!presence || presence === lastPresence) return;
+        if (presence === lastPresence) return;
         lastPresence = presence;
         this.editStatus(presence.status, presence.activities).catch((err: unknown) => { log.warn("Failed to update the status:", err); });
     };

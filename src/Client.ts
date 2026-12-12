@@ -1,6 +1,7 @@
 import { ActivityTypes, type AnyGuildChannel, Client, type Member, ThreadChannel, type User } from "oceanic.js";
 
 import Config from "./config/Config.ts";
+import { t } from "./i18n/index.ts";
 import CommandHandler from "./util/cmd/CommandHandler.ts";
 import { Handlers } from "./util/interactions/Handlers.ts";
 import { debug } from "./util/Logger.ts";
@@ -38,7 +39,7 @@ export default class MaidBoye extends Client {
                     "AUTO_MODERATION_EXECUTION",
                 ],
                 presence: {
-                    activities: [{ type: ActivityTypes.CUSTOM, name: "Starting..", state: "Starting.." }],
+                    activities: [{ type: ActivityTypes.CUSTOM, name: t("common.presences.starting"), state: t("common.presences.starting") }],
                     status: "dnd",
                 },
             },
