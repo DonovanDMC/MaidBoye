@@ -91,7 +91,10 @@ export async function showPost(interaction: CommandInteraction | ComponentIntera
             .addURLButton({ label: t("commands.e621.openExternally"), url: link })
             .toJSON(),
     };
-    const message = interaction.type === InteractionTypes.APPLICATION_COMMAND ? await interaction.reply(content).then(async () => interaction.getOriginal()) : await interaction.editParent(content).then(() => interaction.message);
+    let message;
+    if (interaction.type === InteractionTypes.APPLICATION_COMMAND) message = await interaction.reply(content).then(async () => interaction.getOriginal());
+    // nav buttons defer before searching
+    else message = interaction.acknowledged ? await interaction.editOriginal(content) : await interaction.editParent(content).then(() => interaction.message);
 
     pendingThumbs.get(message.id)?.promise.cancel();
     pendingThumbs.delete(message.id);
