@@ -1,7 +1,7 @@
 import { t } from "../../../i18n/index.ts";
 import { ValidLocation } from "../../../util/cmd/Command.ts";
 import { defineComponent } from "../../../util/interactions/Handlers.ts";
-import { replaceContent } from "../../../util/Messages.ts";
+import { replaceText } from "../../../util/Messages.ts";
 import { clearPending } from "../../../util/WelcomeEditor.ts";
 
 export default defineComponent<ValidLocation.GUILD, { uuid?: string | null }>({
@@ -10,6 +10,6 @@ export default defineComponent<ValidLocation.GUILD, { uuid?: string | null }>({
     location: ValidLocation.GUILD,
     async handle(interaction, { uuid }) {
         if (uuid) await clearPending(interaction.guildID, uuid);
-        await interaction.editParent(replaceContent({ content: t("common.cancelled") }));
+        await interaction.editParent(replaceText(interaction.message, t("common.cancelled")));
     },
 });

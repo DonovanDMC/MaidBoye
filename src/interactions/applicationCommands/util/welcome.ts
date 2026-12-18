@@ -1,17 +1,19 @@
 import { ButtonColors, ComponentBuilder } from "@oceanicjs/builders";
-import { ApplicationCommandOptionTypes, type InteractionContent, type Member, type MessageActionRow, TextableGuildChannelsWithoutThreadsTypes, type Webhook } from "oceanic.js";
+import { ApplicationCommandOptionTypes, ComponentTypes, type InteractionContent, type Member, type MessageActionRow, TextableGuildChannelsWithoutThreadsTypes, type Webhook } from "oceanic.js";
 
 import GuildConfig, { type GuildWelcomeModifierName, GuildWelcomeModifierKeys, GuildWelcomeModifiersChoices } from "../../../db/Models/GuildConfig.ts";
 import { t } from "../../../i18n/index.ts";
 import Command, { ValidLocation } from "../../../util/cmd/Command.ts";
 import { commandMention } from "../../../util/cmd/Registration.ts";
-import { emojis } from "../../../util/Constants.ts";
+import { Colors, emojis } from "../../../util/Constants.ts";
 import { makeEmbed } from "../../../util/Embeds.ts";
 import { isLockable } from "../../../util/Locks.ts";
+import { v2 } from "../../../util/Messages.ts";
 import State from "../../../util/State.ts";
 import { truncate, ucwords } from "../../../util/Strings.ts";
 import { webhookPicker } from "../../../util/WebhookSetup.ts";
-import { checkWelcome, formatWelcome, MAX_WELCOME, welcomeVariables } from "../../../util/Welcome.ts";
+import { checkWelcome, formatWelcome, MAX_WELCOME } from "../../../util/Welcome.ts";
+import { variablesList } from "../../../util/WelcomeEditor.ts";
 
 import type MaidBoye from "../../../Client.ts";
 
@@ -30,22 +32,21 @@ export async function enableWelcome(this: MaidBoye, interaction: { guildID: stri
 }
 
 export async function welcomeEditor(member: Member): Promise<InteractionContent> {
-    return {
-        embeds: makeEmbed(true, member)
-            .setTitle(t("commands.welcome.editorTitle"))
-            .setDescription([
-                t("commands.welcome.editorIntro", MAX_WELCOME),
-                ...Object.entries(welcomeVariables(member)).map(([name, value]) => `${emojis.default.dot} **${name}** - ${value}`),
-                "",
-                t("commands.welcome.editorModifiers", await commandMention("welcome config set-modifier"), badgesLink, flagsLink),
-                t("commands.welcome.editorStart"),
-            ].join("\n"))
-            .toJSON(true),
-        components: new ComponentBuilder<MessageActionRow>()
+    return v2([
+        {
+            type: ComponentTypes.CONTAINER,
+            accentColor: Colors.bot,
+            components: [
+                { type: ComponentTypes.TEXT_DISPLAY, content: `## ${t("commands.welcome.editorTitle")}\n${t("commands.welcome.editorIntro", MAX_WELCOME)}` },
+                variablesList(member, true),
+                { type: ComponentTypes.TEXT_DISPLAY, content: `${t("commands.welcome.editorModifiers", await commandMention("welcome config set-modifier"), badgesLink, flagsLink)}\n${t("commands.welcome.editorStart")}` },
+            ],
+        },
+        ...new ComponentBuilder<MessageActionRow>()
             .addInteractionButton({ customID: State.new(member.id, "welcome", "edit-message").encode(), label: t("commands.welcome.startEditing"), style: ButtonColors.GREEN })
             .addInteractionButton({ customID: State.cancel(member.id), label: t("common.buttons.cancel"), style: ButtonColors.RED })
             .toJSON(),
-    };
+    ]);
 }
 
 export default new Command(import.meta.url, "welcome")

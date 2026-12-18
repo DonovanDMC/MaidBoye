@@ -56,11 +56,9 @@ export default {
     },
     sinfo: {
         description: "Learn about this server",
-        options: { section: "Which part to show (default: server)" },
-        sections: { server: "Server", members: "Members", channels: "Channels", icon: "Icon", splash: "Invite Splash", discoverySplash: "Discovery Splash", discovery: "Discovery", banner: "Banner" },
+        sections: { icon: "Icon", splash: "Invite Splash", discoverySplash: "Discovery Splash", banner: "Banner" },
         title: (name: string): string => `Server Info - **${name}**`,
-        noImage: (name: string): string => `U-um, this server doesn't have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name.toLowerCase()}..`,
-        headings: { server: "Server", features: "Features", members: "Members", channels: "Channels", threads: "Threads", visible: "Visible Channels" },
+        headings: { features: "Features", members: "Members", channels: "Channels", threads: "Threads", visible: "Visible Channels", images: "Images" },
         labels: {
             name: "Name",
             id: "ID",

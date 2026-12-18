@@ -7,17 +7,19 @@ import {
     ComponentTypes,
     GuildChannel,
     InteractionTypes,
+    MenuActionItemStyles,
     type MessageActionRow,
     StageChannel,
     ThreadChannel,
     type Uncached,
+    type URLMenuActionItem,
 } from "oceanic.js";
 
 import { t } from "../i18n/index.ts";
 
 import Command, { type CommandInteraction, type ComponentInteraction } from "./cmd/Command.ts";
 import { Colors, Icons } from "./Constants.ts";
-import { makeEmbed } from "./Embeds.ts";
+import { isV2, v2 } from "./Messages.ts";
 import cheweyAPI from "./req/CheweyApi.ts";
 import E621 from "./req/E621.ts";
 import { limited } from "./req/RateLimit.ts";
@@ -114,16 +116,26 @@ export async function sendGenericImage(interaction: CommandInteraction | Compone
     const image = GENERIC[type];
     if (image === undefined) throw new Error(`Unknown generic image type "${type}"`);
     const { url, link, source } = await image.get();
-    const content = {
-        embeds: makeEmbed(true, interaction.user).setTitle(image.title).setImage(url).setColor(Colors.gold).toJSON(true),
-        components: new ComponentBuilder<MessageActionRow>(3)
-            .addURLButton({ label: t("media.fullImage"), url: link })
-            .addURLButton({ disabled: source === undefined, label: t("media.source"), url: source ?? "https://maid.gay" })
+    const links: Array<URLMenuActionItem> = [{ type: ComponentTypes.MENU_ACTION_ITEM, label: t("media.fullImage"), style: MenuActionItemStyles.LINK, url: link }];
+    if (source !== undefined) links.push({ type: ComponentTypes.MENU_ACTION_ITEM, label: t("media.source"), style: MenuActionItemStyles.LINK, url: source });
+    const content = v2([
+        {
+            type: ComponentTypes.CONTAINER,
+            accentColor: Colors.gold,
+            components: [
+                { type: ComponentTypes.SECTION, components: [{ type: ComponentTypes.TEXT_DISPLAY, content: `### ${image.title}` }], accessory: { type: ComponentTypes.OVERFLOW_MENU, groups: [{ components: links }] } },
+                { type: ComponentTypes.MEDIA_GALLERY, items: [{ media: { url } }] },
+            ],
+        },
+        // last, so partial exit only takes the buttons
+        ...new ComponentBuilder<MessageActionRow>()
             .addInteractionButton({ customID: State.new(interaction.user.id, "generic-image", "new").with("type", type).encode(), label: t("media.newImage"), style: ButtonColors.GREY })
             .addInteractionButton({ customID: State.partialExit(), label: t("common.buttons.exit"), style: ButtonColors.RED })
             .toJSON(),
-    };
-    await (interaction.type === InteractionTypes.APPLICATION_COMMAND ? interaction.reply(content) : interaction.editParent(content));
+    ]);
+    if (interaction.type === InteractionTypes.APPLICATION_COMMAND) await interaction.reply(content);
+    // images sent before v2 still have an embed, which has to go for the message to switch over
+    else await interaction.editParent(isV2(interaction.message) ? content : { ...content, content: "", embeds: [] });
 }
 
 export function genericImageCommand(file: string, name: string): Command {

@@ -281,11 +281,11 @@ export default {
         deleted: (name: string): string => `Okay, I deleted the tag "${name}".`,
     },
     welcome: {
-        preview: "Here's what the join and leave messages will look like! If they look okay, click **OK**. You can click **Edit** to change them, **Cancel** to stop, or **Show Variables** to see what you can put in them.",
+        preview: "Here's what the join and leave messages will look like! If they look okay, click **OK**. You can click **Edit** to change them, **Cancel** to stop. Open **Variables** to see what you can put in them.",
         joinMessage: "Join Message",
         leaveMessage: "Leave Message",
         edit: "Edit",
-        showVariables: "Show Variables",
+        variables: "Variables",
         modalTitle: "Welcome Message",
         joinLabel: "Join Message",
         leaveLabel: "Leave Message",

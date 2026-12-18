@@ -9,6 +9,7 @@ import {
     type GuildAutocompleteInteraction,
     type GuildCommandInteraction,
     type GuildComponentButtonInteraction,
+    type GuildComponentMenuActionItemInteraction,
     type GuildComponentSelectMenuInteraction,
     type GuildModalSubmitInteraction,
     InteractionContextTypes,
@@ -17,6 +18,7 @@ import {
     type PrivateAutocompleteInteraction,
     type PrivateCommandInteraction,
     type PrivateComponentButtonInteraction,
+    type PrivateComponentMenuActionItemInteraction,
     type PrivateComponentSelectMenuInteraction,
     type PrivateModalSubmitInteraction,
 } from "oceanic.js";
@@ -44,7 +46,8 @@ export type AutocompleteInteraction<V extends ValidLocation = ValidLocation.BOTH
 export type CommandInteraction<V extends ValidLocation = ValidLocation.BOTH> = ValidLocationMap<GuildCommandInteraction, PrivateCommandInteraction>[V];
 export type ButtonComponentInteraction<V extends ValidLocation = ValidLocation.BOTH> = ValidLocationMap<GuildComponentButtonInteraction, PrivateComponentButtonInteraction>[V];
 export type SelectMenuComponentInteraction<V extends ValidLocation = ValidLocation.BOTH> = ValidLocationMap<GuildComponentSelectMenuInteraction, PrivateComponentSelectMenuInteraction>[V];
-export type ComponentInteraction<V extends ValidLocation = ValidLocation.BOTH> = ButtonComponentInteraction<V> | SelectMenuComponentInteraction<V>;
+export type MenuActionItemComponentInteraction<V extends ValidLocation = ValidLocation.BOTH> = ValidLocationMap<GuildComponentMenuActionItemInteraction, PrivateComponentMenuActionItemInteraction>[V];
+export type ComponentInteraction<V extends ValidLocation = ValidLocation.BOTH> = ButtonComponentInteraction<V> | SelectMenuComponentInteraction<V> | MenuActionItemComponentInteraction<V>;
 export type ModalSubmitInteraction<V extends ValidLocation = ValidLocation.BOTH> = ValidLocationMap<GuildModalSubmitInteraction, PrivateModalSubmitInteraction>[V];
 
 // guildID is null in dms, not undefined like oceanic's types say
