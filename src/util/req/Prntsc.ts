@@ -16,7 +16,8 @@ async function getImage(url: string): Promise<{ file: Buffer; type: string } | n
     const res = await (viaProxy
         ? fetch(`https://proxy.yiff.rocks/get?url=${encodeURIComponent(url)}`, { headers: { "User-Agent": Config.userAgent, "Authorization": Config.proxyAuth! } })
         : fetch(url, { headers: { "User-Agent": Config.userAgent }, redirect: "manual" })).catch(() => null);
-    const type = res?.headers.get("content-type") ?? "";
+    // drop parameters like "; charset=binary", they'd end up in the file name
+    const type = (res?.headers.get("content-type") ?? "").split(";")[0]!.trim();
     if (res?.status !== 200 || !type.startsWith("image/") || Number(res.headers.get("content-length") ?? 0) > MAX_SIZE) {
         debug("prntsc", `Skipping ${url}${viaProxy ? " (proxied)" : ""}, got ${res?.status ?? "an error"}`);
         await res?.body?.cancel();
@@ -24,7 +25,8 @@ async function getImage(url: string): Promise<{ file: Buffer; type: string } | n
     }
     const file = Buffer.from(await res.arrayBuffer());
     // the proxy follows redirects, so a deleted imgur image comes back as removed.png
-    if (file.length > MAX_SIZE || new Bun.CryptoHasher("sha256").update(file).digest("hex") === IMGUR_REMOVED) return null;
+    // discord rejects empty attachments with "Attachment data not found"
+    if (file.length === 0 || file.length > MAX_SIZE || new Bun.CryptoHasher("sha256").update(file).digest("hex") === IMGUR_REMOVED) return null;
     return { file, type };
 }
 

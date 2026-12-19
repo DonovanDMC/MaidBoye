@@ -1,4 +1,4 @@
-import { MessageFlags } from "oceanic.js";
+import { DiscordRESTError, JSONErrorCodes, MessageFlags } from "oceanic.js";
 
 import { t } from "../../../i18n/index.ts";
 import { readable } from "../../../util/Chat.ts";
@@ -17,7 +17,13 @@ export default defineComponent<ValidLocation.BOTH, { author: string; nsfw: boole
         }
         const response = replyText(interaction.message.content);
         // replaced first, finding what it replied to can take a bit
-        await interaction.editParent({ content: t("common.chat.flag.replaced"), components: [] });
+        try {
+            await interaction.editParent({ content: t("common.chat.flag.replaced"), components: [] });
+        } catch (err) {
+            // the reply was deleted before it got flagged
+            if (err instanceof DiscordRESTError && err.code === (JSONErrorCodes.UNKNOWN_MESSAGE as number)) return;
+            throw err;
+        }
         const flag = {
             messageID: interaction.message.id,
             channelID: interaction.message.channelID,

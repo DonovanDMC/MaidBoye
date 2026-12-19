@@ -53,7 +53,8 @@ export default defineEvent("channelUpdate", async function channelUpdateEvent(ch
         if (quality) log.change(t("logs.fields.videoQualityMode"), enumName(VideoQualityModes, quality[0] as VideoQualityModes), enumName(VideoQualityModes, quality[1] as VideoQualityModes));
         // minutes
         const archive = both("defaultAutoArchiveDuration");
-        if (archive) log.change(t("logs.fields.defaultAutoArchiveDuration"), ms(Number(archive[0]) * 60_000, { words: true }), ms(Number(archive[1]) * 60_000, { words: true }));
+        const archiveText = (value: unknown): string => (typeof value === "number" ? ms(value * 60_000, { words: true }) : t("logs.values.none"));
+        if (archive) log.change(t("logs.fields.defaultAutoArchiveDuration"), archiveText(archive[0]), archiveText(archive[1]));
         const tags = both("availableTags") as [Array<{ name: string }>, Array<{ name: string }>] | null;
         if (tags) log.diff(t("logs.channel.tags"), ...listDiff(tags[1].map(tag => tag.name), tags[0].map(tag => tag.name)));
         const reaction = both("defaultReactionEmoji") as [ForumEmoji | null, ForumEmoji | null] | null;
