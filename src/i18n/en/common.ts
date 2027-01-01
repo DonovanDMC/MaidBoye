@@ -81,6 +81,7 @@ export default {
         botPermissions: (list: string): string => `S-sorry, I'm missing some permissions I need for that..\n${list}`,
         cooldown: (time: string): string => `H-hey! Slow down, you're going too fast for me.. You can use that again ${time}.`,
         unknown: "S-sorry, I don't know how to do that one..",
+        outdated: "U-um, that's from an older version of me, so it doesn't work anymore.. Run the command again?",
         notYours: "H-hey! These are for someone else.. Run the command yourself if you want my attention~",
         location: (guild: boolean): string => `U-um, that only works ${guild ? "in a server" : "in my DMs"}..`,
     },

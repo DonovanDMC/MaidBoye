@@ -187,7 +187,11 @@ async function runComponent(client: MaidBoye, interaction: ComponentInteraction)
     if (!await checkOwner(interaction, data.user)) return;
     const handler = Handlers.getComponent(data.command, data.action);
     debug("interactions:components", `Handling component "${data.command ?? "null"}$${data.action}" for ${interaction.user.tag} (${interaction.user.id}) in ${interactionGuildName(interaction)}`);
-    if (handler === null) throw new Error(`No handler for the "${data.command ?? "null"}$${data.action}" component`);
+    // mostly buttons left over from older versions
+    if (handler === null) {
+        await interaction.reply(ephemeral(t("common.checks.outdated")));
+        return;
+    }
     if (!await checkLocation(interaction, handler.location)) return;
     await handler.handle.call(client, interaction, data).catch(async (err: unknown) => reportError(client, interaction, err, "component", [
         `Command: **${data.command ?? "null"}**`,
@@ -213,7 +217,11 @@ async function runModal(client: MaidBoye, interaction: ModalSubmitInteraction): 
     }
     const handler = Handlers.getModal(data.command, data.action);
     debug("interactions:modals", `Handling modal "${data.command ?? "null"}$${data.action}" for ${interaction.user.tag} (${interaction.user.id}) in ${interactionGuildName(interaction)}`);
-    if (handler === null) throw new Error(`No handler for the "${data.command ?? "null"}$${data.action}" modal`);
+    // mostly modals left over from older versions
+    if (handler === null) {
+        await interaction.reply(ephemeral(t("common.checks.outdated")));
+        return;
+    }
     if (!await checkLocation(interaction, handler.location)) return;
     await handler.handle.call(client, interaction, values, data).catch(async (err: unknown) => reportError(client, interaction, err, "modal", [
         `Command: **${data.command ?? "null"}**`,
