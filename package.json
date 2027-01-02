@@ -39,7 +39,7 @@
     "@yiffy/debug": "^0.0.1",
     "@yiffy/ratelimiter": "^0.1.0",
     "cheweyapi": "^3.0.0",
-    "dbmate": "^2.38.2",
+    "dbmate": "^2.39.0",
     "e621": "^3.8.2",
     "oceanic.js": "https://pkg.pr.new/oceanic.js@fe067b5",
     "yiffy": "^3.2.0"
