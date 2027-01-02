@@ -81,7 +81,6 @@ const Config = new ConfigBuilder("MAIDBOYE")
 
     .config("yiffyAPIKey", { default: null })
     .config("cheweyAPIKey", { default: null })
-    .config("imgenAPIKey", { default: null })
     .config("saucenaoAPIKey", { default: null })
     .config("fluxpointAPIKey", { default: null })
     .subconfig("e621", e621 => e621

@@ -72,7 +72,7 @@ async function getImage(type: AutoPostingTypes, bulk: Bulk): Promise<Image> {
     if (category) {
         const img = bulk[category]?.shift() ?? (await Yiffy.images.getBulk({ [category]: 1 }))[category][0];
         if (!img) throw new Error(`No image returned for ${category}`);
-        return { api: "YiffyAPI", sources: img.sources, url: img.url, viewURL: img.shortURL };
+        return { api: "YiffyAPI", sources: img.sources, url: img.url, viewURL: img.shortURL ?? img.url };
     }
     const url = await CheweyImages[type]!();
     return { api: "CheweyAPI", sources: [], url, viewURL: url };

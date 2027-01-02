@@ -81,7 +81,7 @@ function chewey(title: string, get: () => Promise<string>): GenericImage {
 function yiffy(title: string, get: () => Promise<JSONResponse>): GenericImage {
     return { title, async get(): Promise<ImageResult> {
         const img = await get();
-        return { url: img.url, link: img.shortURL, source: img.sources[0] };
+        return { url: img.url, link: img.shortURL ?? img.url, source: img.sources[0] };
     } };
 }
 
