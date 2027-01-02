@@ -115,6 +115,7 @@ export default {
         codeInUse: "S-sorry, that code is already taken..",
         invalidCode: "H-hey! That code has characters I can't use..",
         codeTooLong: "H-hey! That code is too long..",
+        creatorBanned: "S-sorry, you've been banned from making short links..",
         title: "Link Shortened",
         body: (code: string, url: string): string => `Code: \`${code}\`\nShort Link: [${url}](${url})`,
     },

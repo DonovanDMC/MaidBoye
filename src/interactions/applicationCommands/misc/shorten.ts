@@ -11,6 +11,7 @@ const Errors: Partial<Record<number, string>> = {
     [YiffyErrorCodes.SHORTENER_CODE_IN_USE]: t("commands.shorten.codeInUse"),
     [YiffyErrorCodes.SHORTENER_INVALID_CODE]: t("commands.shorten.invalidCode"),
     [YiffyErrorCodes.SHORTENER_CODE_TOO_LONG]: t("commands.shorten.codeTooLong"),
+    [YiffyErrorCodes.SHORTENER_CREATOR_BANNED]: t("commands.shorten.creatorBanned"),
 };
 
 export default new Command(import.meta.url, "shorten")
@@ -27,7 +28,7 @@ export default new Command(import.meta.url, "shorten")
     .setCooldown(3e3)
     .setExecutor(async function (interaction, { url, code }) {
         try {
-            const short = await Yiffy.shortener.create(url, code, `Discord:${interaction.user.id}`, false);
+            const short = await Yiffy.shortener.create(url, code, `Discord:${interaction.user.id}`);
             await interaction.reply({
                 embeds: makeEmbed(true, interaction.user)
                     .setTitle(t("commands.shorten.title"))
